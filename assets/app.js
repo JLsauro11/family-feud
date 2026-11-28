@@ -6,7 +6,7 @@ const code=(params.get('code')||'').toUpperCase();
 const team=params.get('team')==='1'?1:0;
 const token=params.get('token')||'';
 const app=$('app');
-document.body.classList.add(view);
+document.body.classList.add(view === 'lobby' ? 'page-lobby' : view);
 let state=null,clockOffset=0,busy=false,online=false,lastRevision=-1,toastTimer=null,audio=null,sound=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const enc=encodeURIComponent;
