@@ -66,3 +66,9 @@ The audience view has a brighter, celebratory RS8 stage: warm marquee lighting, 
 ## Audience answer-only board (v1.6)
 
 The regular audience board always shows ten equal slots in two columns and five rows, with unused slots completely blank and inert. Only the host sees the regular survey question, round toolbar, answer count and regular countdown. Team scores, strike indicators, winner ribbons, automatic timeout strikes, countdown audio and review behavior remain intact. Fast Money keeps its two-player answers and timer, but only the host sees the actual questions. The public API omits both regular and Fast Money question text. No database migration is required; the supported number of real answers per regular question remains unchanged (3–8).
+
+## Reliability review (v1.7)
+
+Configuration and start are saved in a single transaction. Host controls are disabled while a request is pending or the connection is unavailable; timeouts require an authoritative refresh instead of automatically repeating a potentially committed action. Expired host sessions show recovery instructions. Undo restores the original Fast Money deadline (without adding time); regular turns return to READY. Public state uses an explicit field allowlist. API validates input shapes and enables PHP strict session mode. The ten-slot audience board, scoring, manual timer/steal/review and external buzzer rules remain unchanged. Fast Money still allows the host to enter previously spoken answers after the countdown expires, as documented.
+
+Run the engine regression suite with `php tests/game_test.php` and the frontend rendering suite with `node tests/ui_test.cjs`. These are isolated tests, not a replacement for a multi-device PHP/MySQL deployment test.

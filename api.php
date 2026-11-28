@@ -1,11 +1,5 @@
 <?php
 declare(strict_types=1);
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store, private');
-header('X-Content-Type-Options: nosniff');
-ini_set('display_errors','0');
-session_set_cookie_params(['httponly'=>true,'secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off','samesite'=>'Strict','path'=>'/']);
-session_start();
 function fail(string $msg,int $status=400): never { http_response_code($status); echo json_encode(['error'=>$msg],JSON_UNESCAPED_UNICODE); exit; }
 function send(array $data): never { echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE); exit; }
 function nowms(): int { return (int)floor(microtime(true)*1000); }
@@ -178,15 +172,18 @@ function hostAction(array &$s,string $action,array $b): void {
     $phase=$s['phase'];
     switch($action){
       case 'configure':
+      case 'configure_start':
         insist($phase==='setup','Configuration is locked after game start.');
-        $names=$b['names']??null;insist(is_array($names)&&count($names)===2,'Two teams required.');
+        $names=$b['names']??null;insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two teams required.');
         $s['names']=[cleanText($names[0]??null,80),cleanText($names[1]??null,80)];
         $s['rounds']=validateQuestions($b['rounds']??null,5);
         $s['fastQuestions']=validateQuestions($b['fastQuestions']??null,5,true);
         $cfg=$b['settings']??[];insist(is_array($cfg),'Invalid settings.');
         foreach(['target'=>[100,500],'answerSeconds'=>[3,60],'stealSeconds'=>[5,60],'fast1Seconds'=>[10,120],'fast2Seconds'=>[10,120],'fastTarget'=>[50,400]] as $key=>$range)
             $s['settings'][$key]=intRange($cfg[$key]??null,$range[0],$range[1],$key);
-        $s['settings']['stealExtra']=($cfg['stealExtra']??false)===true;$s['event']='none';break;
+        $s['settings']['stealExtra']=($cfg['stealExtra']??false)===true;$s['event']='none';
+        if($action==='configure_start')startRound($s,0);
+        break;
       case 'start':
         insist($phase==='setup','Game already started.');startRound($s,0);break;
       case 'manual_buzz':
@@ -255,7 +252,8 @@ function hostAction(array &$s,string $action,array $b): void {
       case 'fast_pick':
         insist(in_array($phase,['fast1','fast2'],true),'Start the player first.');
         $p=$phase==='fast1'?0:1;$q=intRange($b['q']??null,0,4,'Question');
-        $pick=$b['pick']??null;
+        insist(array_key_exists('pick',$b),'Answer or pass is required.');
+        $pick=$b['pick'];
         if($pick!==null){
             $pick=intRange($pick,0,count($s['fastQuestions'][$q]['answers'])-1,'Answer');
             insist($p===0||$pick!==$s['fastPicks'][0][$q],'Duplicate of Player 1. Ask for another answer.');
@@ -267,6 +265,15 @@ function hostAction(array &$s,string $action,array $b): void {
         $s['phase']=$p===0?'fast_ready2':'complete';$s['event']=$p===0?'fast_result':(fastScore($s,0)+fastScore($s,1)>=$s['settings']['fastTarget']?'jackpot':'fast_result');break;
       default:throw new DomainException('Unknown action.');
     }
+}
+function undoAction(array &$s): void {
+    insist(isset($s['undo']),'Nothing to undo.');
+    $revision=$s['revision'];$s=$s['undo'];
+    normalizeTimer($s);$s['revision']=$revision;
+    // Regular turns return to READY; Fast Money keeps its original absolute deadline.
+    // Undo must never grant extra time or leave an active bonus round without a timer.
+    if(!in_array($s['phase'],['fast1','fast2'],true))$s['deadline']=null;
+    $s['strikePopup']=null;$s['event']='undo';
 }
 function expireTimer(array &$s): bool {
     if(!timerDue($s))return false;
@@ -284,7 +291,11 @@ function publicView(array $s,bool $host): array {
     normalizeTimer($s);
     translateLegacySamples($s);
     $q=question($s);$review=$s['reviewRevealed']??[];
-    $out=$s;unset($out['undo'],$out['tokens'],$out['rounds'],$out['fastQuestions'],$out['fastPicks']);
+    // Explicit allowlist: never expose private question banks, undo snapshots or old tokens.
+    $out=array_intersect_key($s,array_flip(['names','scores','phase','round','playing','control','faceTurn','strikes','bank','roundWinner','winner','deadline','revision','event','strikePopup','fastVisible']));
+    $out['strikePopup']=$s['strikePopup']??null;
+    $out['settings']=['fastTarget'=>$s['settings']['fastTarget']];
+    if($host)$out['settings']=$s['settings'];
     $out['question']=$host?$q['question']:null;$out['multiplier']=multiplier($s);
     $out['timerAvailable']=regularTimerAvailable($s);$out['timerSeconds']=timerSeconds($s);
     $out['answers']=array_map(function($a,$i)use($s,$host,$review){
@@ -307,21 +318,34 @@ function publicView(array $s,bool $host): array {
     if($host){$out['rounds']=$s['rounds'];$out['fastQuestions']=$s['fastQuestions'];$out['fastPicks']=$s['fastPicks'];$out['canUndo']=isset($s['undo']);}
     return $out;
 }
+// The CLI-only guard permits real engine regression tests without a web session or database.
+if(PHP_SAPI==='cli' && defined('FEUD_TEST_MODE') && FEUD_TEST_MODE===true)return;
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, private');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
+ini_set('display_errors','0');
+ini_set('session.use_strict_mode','1');
+ini_set('session.use_only_cookies','1');
+session_set_cookie_params(['httponly'=>true,'secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off','samesite'=>'Strict','path'=>'/']);
+if(!session_start())fail('Unable to open server session. Check PHP session configuration.',503);
 try {
     $configFile=__DIR__.'/config.local.php';
     if(!is_file($configFile)) fail('Server setup required. See README.md.',503);
     $cfg=require $configFile;
-    if(!isset($cfg['dsn'],$cfg['user'],$cfg['password'],$cfg['admin_password'])||strlen($cfg['admin_password'])<16||$cfg['admin_password']==='REPLACE_WITH_A_LONG_RANDOM_PASSWORD') fail('Configure database and a unique admin password (16+ characters).',503);
+    if(!is_array($cfg)||!is_string($cfg['dsn']??null)||!is_string($cfg['user']??null)||!is_string($cfg['password']??null)||!is_string($cfg['admin_password']??null)||strlen($cfg['admin_password'])<16||$cfg['admin_password']==='REPLACE_WITH_A_LONG_RANDOM_PASSWORD') fail('Configure database and a unique admin password (16+ characters).',503);
     $pdo=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
     $method=$_SERVER['REQUEST_METHOD'];$b=[];
     if($method==='POST'){
         if(!str_starts_with(strtolower($_SERVER['CONTENT_TYPE']??''),'application/json'))fail('JSON required.',415);
         $raw=file_get_contents('php://input',false,null,0,262145);
         if(strlen($raw)>262144)fail('Request too large.',413);
-        $b=json_decode($raw,true,64,JSON_THROW_ON_ERROR);if(!is_array($b))fail('Invalid request.');
+        $b=json_decode($raw,true,64,JSON_THROW_ON_ERROR);if(!is_array($b)||array_is_list($b))fail('Invalid request.');
     } elseif($method!=='GET')fail('Method not allowed.',405);
     $action=$method==='GET'?'state':($b['action']??'');
-    $code=strtoupper((string)($b['code']??$_GET['code']??''));
+    $rawCode=$b['code']??$_GET['code']??'';
+    if(!is_string($action)||!is_string($rawCode))fail('Invalid action or game code.');
+    $code=strtoupper(trim($rawCode));
     if(in_array($action,['create','recover'],true)){
         if($method!=='POST')fail('POST required.',405);
         $pass=$b['password']??null;
@@ -330,7 +354,7 @@ try {
         }
         if($action==='create'){
             $names=$b['names']??['Team A','Team B'];
-            insist(is_array($names)&&count($names)===2,'Two team names required.');
+            insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two team names required.');
             $s=fresh([cleanText($names[0]??null,80),cleanText($names[1]??null,80)]);
             $code=strtoupper(bin2hex(random_bytes(5)));
             $payload=json_encode($s,JSON_THROW_ON_ERROR);
@@ -395,11 +419,11 @@ try {
     // All game-changing actions require the authenticated host session.
     insist(($b['revision']??null)===$s['revision'],'Game changed. Refresh and try again.');
     if($action==='undo'){
-        insist(isset($s['undo']),'Nothing to undo.');$revision=$s['revision'];$s=$s['undo'];normalizeTimer($s);$s['revision']=$revision;$s['deadline']=null;$s['strikePopup']=null;$s['event']='undo';
+        undoAction($s);
     }else{
         // Timer controls do not replace the last gameplay undo point.
         if($action==='timer')hostAction($s,$action,$b);
-        else{$old=$s;unset($old['undo']);hostAction($s,$action,$b);$s['undo']=$old;}
+        else{$old=$s;unset($old['undo']);unset($b['timeout']);hostAction($s,$action,$b);$s['undo']=$old;}
     }
     $s['revision']++;
     storeState($pdo,$code,$s);$pdo->commit();

@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+define('FEUD_TEST_MODE',true);
+require __DIR__.'/../api.php';
+$n=0;
+function ok(bool $v,string $label): void {global $n;if(!$v)throw new RuntimeException($label);$n++;echo "PASS $label\n";}
+function reject(callable $fn,string $label): void {try{$fn();}catch(DomainException $e){ok(true,$label);return;}ok(false,$label);}
+function action(array &$s,string $a,array $b=[]): void {$old=$s;unset($old['undo']);hostAction($s,$a,$b);if($a!=='timer')$s['undo']=$old;$s['revision']++;}
+function begin(int $round=0): array {$s=fresh(['Alpha','Beta']);startRound($s,$round);return $s;}
+function playing(int $round=0,bool $pass=false): array {$s=begin($round);action($s,'manual_buzz',['team'=>0]);action($s,'answer',['index'=>0]);action($s,'choose',['choice'=>$pass?'pass':'play']);return $s;}
+$s=fresh(['Alpha','Beta']);ok($s['phase']==='setup'&&$s['scores']===[0,0],'fresh game');
+$q=samples();ok(count(validateQuestions($q['rounds'],5))===5&&count(validateQuestions($q['fast'],5,true))===5,'default question validation');
+$bad=$q['rounds'];$bad[0]['answers'][1]['text']=$bad[0]['answers'][0]['text'];reject(fn()=>validateQuestions($bad,5),'duplicate answers rejected');
+$bad=$q['rounds'];$bad[0]['answers'][0]['points']=100;reject(fn()=>validateQuestions($bad,5),'over 100 survey points rejected');
+$bad=$q['rounds'];$bad[0]['answers'][0]['points']='35';reject(fn()=>validateQuestions($bad,5),'noninteger points rejected');
+$config=['names'=>['A','B'],'rounds'=>$q['rounds'],'fastQuestions'=>$q['fast'],'settings'=>$s['settings']];
+action($s,'configure_start',$config);ok($s['phase']==='faceoff'&&$s['deadline']===null,'atomic configure and start');
+reject(fn()=>hostAction($s,'configure',$config),'cannot reconfigure live game');
+action($s,'manual_buzz',['team'=>0]);ok($s['faceTurn']===0&&$s['deadline']===null,'external buzzer manual selection');
+reject(fn()=>hostAction($s,'manual_buzz',['team'=>1]),'second buzzer rejected');
+action($s,'answer',['index'=>2]);ok($s['faceTurn']===1&&$s['bank']===15,'non-top faceoff answer');
+action($s,'answer',['index'=>1]);ok($s['control']===1&&$s['bank']===40,'higher answer wins faceoff');
+action($s,'choose',['choice'=>'pass']);ok($s['playing']===0,'pass selects opponent');
+$s=begin();action($s,'manual_buzz',['team'=>0]);action($s,'wrong');action($s,'wrong');ok($s['faceTurn']===null&&$s['buzz']===null&&$s['strikes']===0,'both faceoff misses rearm without team strikes');
+$s=playing();ok($s['bank']===35&&$s['deadline']===null,'play starts with bank and ready timer');
+reject(fn()=>hostAction($s,'answer',['index'=>0]),'duplicate reveal rejected');
+reject(fn()=>hostAction($s,'answer',['index'=>99]),'out of range reveal rejected');
+reject(fn()=>hostAction($s,'review_all',[]),'review blocked during play');
+action($s,'timer',['stop'=>false]);ok($s['deadline']>nowms(),'start timer');
+reject(fn()=>hostAction($s,'timer',['stop'=>false]),'double start rejected');
+action($s,'timer',['stop'=>true]);ok($s['deadline']===null&&$s['strikes']===0,'stop without strike');
+$s['deadline']=nowms()-1;ok(expireTimer($s)&&$s['strikes']===1&&$s['strikePopup']['reason']==='timeout','timeout adds one strike');
+ok(!expireTimer($s)&&$s['strikes']===1,'repeat expiry cannot double strike');
+action($s,'wrong');ok($s['strikes']===2&&$s['strikePopup']['count']===2,'second strike popup');
+action($s,'wrong');ok($s['phase']==='steal'&&$s['strikes']===3&&$s['deadline']===null,'third strike switches to steal');
+action($s,'answer',['index'=>1]);ok($s['phase']==='round_end'&&$s['scores']===[0,35]&&$s['bank']===35,'successful steal without extra points');
+$pub=publicView($s,false);ok($pub['answers'][2]['text']===null&&$pub['question']===null&&!isset($pub['rounds'],$pub['undo'],$pub['fastQuestions']),'public hidden answer and question privacy');
+action($s,'review_reveal',['index'=>2]);ok($s['scores']===[0,35]&&$s['bank']===35&&publicView($s,false)['answers'][2]['reviewed'],'review reveal does not score');
+action($s,'review_all');ok(count($s['reviewRevealed'])===4&&$s['scores']===[0,35],'reveal all remaining without points');
+reject(fn()=>hostAction($s,'review_all',[]),'duplicate review rejected');
+undoAction($s);ok(count($s['reviewRevealed'])===1&&$s['scores']===[0,35],'undo reveal all');
+action($s,'next');ok($s['round']===1&&$s['bank']===0&&$s['reviewRevealed']===[]&&$s['strikes']===0,'next round resets board');
+$s=playing(2);$s['settings']['stealExtra']=true;foreach([1,2,3] as $_)action($s,'wrong');action($s,'answer',['index'=>1]);ok($s['scores']===[0,140]&&$s['bank']===140,'double multiplier and steal extra');
+$s=playing(3);foreach([1,2,3] as $_)action($s,'wrong');$s['deadline']=nowms()-1;ok(expireTimer($s)&&$s['scores']===[102,0]&&$s['phase']==='round_end','triple multiplier and failed steal timeout');
+$s=playing();for($i=1;$i<count(question($s)['answers']);$i++)action($s,'answer',['index'=>$i]);ok($s['scores']===[100,0]&&$s['phase']==='round_end','clear board awards once');
+reject(fn()=>hostAction($s,'answer',['index'=>1]),'completed round cannot score twice');
+$s=begin(4);action($s,'manual_buzz',['team'=>0]);action($s,'answer',['index'=>1]);ok($s['faceTurn']===1&&$s['bank']===0,'sudden death rejects lower answer');action($s,'answer',['index'=>0]);ok($s['winner']===1&&$s['scores']===[0,165],'sudden death top answer wins');
+action($s,'next');ok($s['phase']==='fast_ready1','fast money ready');action($s,'fast_start');$deadline=$s['deadline'];ok($deadline>nowms(),'fast money timer starts');
+action($s,'fast_pick',['q'=>0,'pick'=>0]);ok(fastScore($s,0)===38,'fast money score');
+$pub=publicView($s,false);ok($pub['fastRows'][0]['question']===null&&$pub['fastRows'][0]['players'][0]['text']===null,'fast money question and unrevealed answer private');
+undoAction($s);ok($s['deadline']===$deadline&&fastScore($s,0)===0,'fast money undo preserves deadline');
+foreach(range(0,4) as $i)action($s,'fast_pick',['q'=>$i,'pick'=>0]);action($s,'fast_finish');ok($s['phase']==='fast_ready2'&&publicView($s,false)['fastScores'][0]>0,'player one reveal');
+action($s,'fast_start');reject(fn()=>hostAction($s,'fast_pick',['q'=>0,'pick'=>0]),'duplicate player two answer rejected');
+reject(fn()=>hostAction($s,'fast_pick',['q'=>0]),'missing fast pick rejected');
+foreach(range(0,4) as $i)action($s,'fast_pick',['q'=>$i,'pick'=>1]);$d=$s['deadline'];action($s,'fast_finish');ok($s['phase']==='complete'&&$s['event']==='jackpot','combined fast money jackpot');
+undoAction($s);ok($s['phase']==='fast2'&&$s['deadline']===$d,'undo fast finish keeps timer');
+$s=playing();$s['timerVersion']=1;$s['deadline']=nowms()-10000;normalizeTimer($s);ok($s['deadline']===null&&!expireTimer($s),'legacy timer no surprise strike');
+$s=fresh(['A','B']);$s['rounds']=legacySamples()['rounds'];$s['fastQuestions']=legacySamples()['fast'];translateLegacySamples($s);ok($s['rounds']===samples()['rounds'],'legacy default translation');
+$s['rounds'][0]['question']='CUSTOM';translateLegacySamples($s);ok($s['rounds'][0]['question']==='CUSTOM','custom question retained');
+echo "All $n engine checks passed.\n";

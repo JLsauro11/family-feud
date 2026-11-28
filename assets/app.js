@@ -13,16 +13,32 @@ const enc=encodeURIComponent;
 const gameURL=(role,more={})=>{const u=new URL('index.php',location.href);u.search=new URLSearchParams({view:role,code,...more}).toString();return u.href;};
 const formValue=(form,name)=>new FormData(form).get(name);
 function toast(msg,error=false){const el=$('toast');el.textContent=msg;el.className='visible'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.className='',4000);}
-function connection(ok,label){online=ok;const el=$('connection');el.textContent=label||(ok?'● Live':'● Reconnecting');el.className='connection '+(ok?'online':'offline');}
+function connection(ok,label){online=ok;const el=$('connection');el.textContent=label||(ok?'● Live':'● Reconnecting');el.className='connection '+(ok?'online':'offline');syncControls();}
+function syncControls(){
+    const locked=busy||(view==='host'&&!online);
+    app.setAttribute('aria-busy',String(busy));
+    app.querySelectorAll('button[data-act],select[data-fast-q],#configure input,#configure textarea,#configure button,#create button,#recover button').forEach(el=>{
+        if(locked&&!el.disabled){el.disabled=true;el.dataset.requestLocked='1';}
+        else if(!locked&&el.dataset.requestLocked==='1'){el.disabled=false;delete el.dataset.requestLocked;}
+    });
+}
 async function api(action,data={}){
     const u=new URL('api.php',location.href);
     let opt={cache:'no-store',credentials:'same-origin'};
     if(action==='state'){u.search=new URLSearchParams({code,view:view==='host'?'host':'public'}).toString();}
     else{opt={...opt,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,code,...data})};}
-    const res=await fetch(u,opt);
-    let result;try{result=await res.json();}catch{throw new Error('Server did not return JSON. Check PHP deployment.');}
-    if(!res.ok||result.error){const error=new Error(result.error||'Request failed.');error.status=res.status;throw error;}
-    return result;
+    const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),action==='state'?8000:12000);
+    try{
+        const res=await fetch(u,{...opt,signal:controller.signal});
+        let result;try{result=await res.json();}catch(e){if(controller.signal.aborted)throw e;const error=new Error('Server did not return JSON. Check PHP deployment.');error.status=res.status;throw error;}
+        if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('Invalid server response.');
+        if(!res.ok||result.error){const error=new Error(result.error||'Request failed.');error.status=res.status;throw error;}
+        if(action!=='create'&&action!=='recover'&&(!Number.isInteger(result.revision)||!Array.isArray(result.answers)||!Array.isArray(result.scores)||!Array.isArray(result.names)||!Number.isFinite(result.serverNow)))throw new Error('Incomplete game state. Reconnect to the server.');
+        return result;
+    }catch(e){
+        if(controller.signal.aborted)throw new Error(action==='state'?'Connection timed out. Reconnecting…':'Request timed out. It may already be saved; reconnecting before another action.');
+        throw e;
+    }finally{clearTimeout(timeout);}
 }
 let master=null,limiter=null,volume=.9;
 const audioBuffers=new Map();
@@ -237,7 +253,7 @@ function tick(){
     if(el){el.textContent=seconds+'s';el.classList.toggle('expired',seconds===0);el.classList.toggle('running',seconds>0);}
     if(status)status.textContent=seconds===0?"TIME'S UP":'RUNNING';
     if(lastTimerDeadline!==state.deadline){lastTimerDeadline=state.deadline;lastCountdown=-1;timeoutSoundFor=null;}
-    if(seconds>0&&seconds<=3&&lastCountdown!==seconds){lastCountdown=seconds;effect('countdown');}
+    if(seconds>0&&seconds<=3&&(lastCountdown===-1||seconds<lastCountdown)){lastCountdown=seconds;effect('countdown');}
     // Regular rounds receive the server-authoritative strike sound instead of two overlapping sounds.
     if(seconds===0&&!state.timerAvailable&&timeoutSoundFor!==state.deadline){timeoutSoundFor=state.deadline;effect('time');}
 }
@@ -260,6 +276,7 @@ function celebrate(delay=0){
 function animateShow(prior,next){
     if(view!=='display'||!prior)return;
     if(next.event==='undo'||prior.round!==next.round){stopCelebration();return;}
+    if(prior.phase==='round_end'&&next.phase!=='round_end')stopCelebration();
     if(!isFast(next)){
         next.answers.forEach((a,i)=>{
             if(a.shown&&!prior.answers[i]?.shown)app.querySelector('[data-answer-index="'+i+'"]')?.classList.add('fresh-answer');
@@ -276,12 +293,12 @@ function animateShow(prior,next){
     if(next.phase==='complete'&&prior.phase!=='complete'&&next.fastScores[0]+next.fastScores[1]>=next.settings.fastTarget)celebrate();
 }
 function apply(next){
-    if(next.revision<lastRevision)return;
+    if(next.revision<lastRevision||(state&&next.revision===lastRevision&&next.serverNow<state.serverNow))return;
     const prior=state;
     clockOffset=next.serverNow-Date.now();state=next;
     if(next.revision!==lastRevision){
         const previous=lastRevision;lastRevision=next.revision;
-        if(view==='host')renderHost(next);else if(view==='display'){renderDisplay(next);animateShow(prior,next);}
+        if(view==='host'){renderHost(next);syncControls();}else if(view==='display'){renderDisplay(next);animateShow(prior,next);}
         if(next.event==='undo'||(prior&&prior.round!==next.round))hideStrikePopup();
         const p=next.strikePopup;
         const newPopup=p&&p.id!==lastPopupId;
@@ -305,22 +322,35 @@ function apply(next){
     }
     tick();
 }
-let pollRunning=false;
+let pollRunning=false,terminalError=false;
+function sessionError(e){
+    terminalError=true;state=null;
+    connection(false,e.status===403?'Host session expired':'Game unavailable');
+    app.innerHTML='<section class="card"><h2>Unable to open game</h2><p>'+esc(e.message)+'</p><a href="index.php">Return to lobby / recover game ↗</a></section>';
+}
 async function refresh(){
-    if(busy||pollRunning)return;
+    if(busy||pollRunning||terminalError)return;
     pollRunning=true;
-    try{const next=await api('state');connection(true);apply(next);}
-    catch(e){connection(false);if(!state){app.innerHTML='<section class="card"><h2>Unable to open game</h2><p>'+esc(e.message)+'</p><a href="index.php">Return to lobby ↗</a></section>';}}
+    try{const next=await api('state');apply(next);connection(true);}
+    catch(e){
+        if(e.status===403||e.status===404){sessionError(e);}
+        else{connection(false);if(!state){app.innerHTML='<section class="card"><h2>Reconnecting to game</h2><p>'+esc(e.message)+'</p><a href="index.php">Return to lobby ↗</a></section>';}}
+    }
     finally{pollRunning=false;}
 }
 async function mutate(action,data={}){
-    if(busy||!state)return false;
-    busy=true;
+    if(busy||!state||!online||terminalError){if(!busy)toast('Wait for the live connection before continuing.',true);return false;}
+    busy=true;syncControls();
     try{
         const next=await api(action,{...data,revision:state.revision});
-        connection(true);apply(next);return true;
-    }catch(e){toast(e.message,true);return false;}
-    finally{busy=false;refresh();}
+        apply(next);connection(true);return true;
+    }catch(e){
+        toast(e.message,true);
+        if(e.status===403||e.status===404)sessionError(e);
+        else connection(false); // Re-read authoritative state even if a write response was lost.
+        return false;
+    }
+    finally{busy=false;syncControls();refresh();}
 }
 document.addEventListener('click',async e=>{
     const copy=e.target.closest('[data-copy]');
@@ -335,10 +365,10 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',e=>{
     const el=e.target.closest('select[data-fast-q]');
-    if(el)mutate('fast_pick',{q:Number(el.dataset.fastQ),pick:el.value===''?null:Number(el.value)}).then(ok=>{if(!ok&&state)renderHost(state);});
+    if(el)mutate('fast_pick',{q:Number(el.dataset.fastQ),pick:el.value===''?null:Number(el.value)}).then(ok=>{if(!ok&&state&&!terminalError){renderHost(state);syncControls();}});
 });
 document.addEventListener('keydown',e=>{
-    if(view!=='host'||!state||e.repeat||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return;
+    if(view!=='host'||!state||!online||busy||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target?.isContentEditable||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target?.tagName||''))return;
     if(/^[1-8]$/.test(e.key)){const i=Number(e.key)-1;const b=app.querySelector('[data-act="answer"][data-index="'+i+'"],[data-act="review_reveal"][data-index="'+i+'"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
     else if(/^[ab]$/i.test(e.key)&&state.phase==='faceoff'&&state.faceTurn===null){const b=app.querySelector('[data-act="manual_buzz"][data-team="'+(e.key.toLowerCase()==='a'?0:1)+'"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
     else if(e.code==='Space'&&state.timerAvailable){const b=app.querySelector('[data-act="timer"]:not(:disabled)');if(b){e.preventDefault();b.click();}}
@@ -356,16 +386,16 @@ document.addEventListener('submit',async e=>{
             settings.stealExtra=fd.has('stealExtra');
             data={names:[fd.get('team0'),fd.get('team1')],rounds:JSON.parse(fd.get('rounds')),fastQuestions:JSON.parse(fd.get('fastQuestions')),settings};
         }catch{toast('Invalid JSON in the question editor. Check brackets, commas and quotes.',true);return;}
-        if(await mutate('configure',data)){if(start)await mutate('start');else toast('Configuration saved.');}return;
+        if(await mutate(start?'configure_start':'configure',data))toast(start?'Game started.':'Configuration saved.');return;
     }
-    busy=true;try{
-        const fd=new FormData(f);
+    const fd=new FormData(f);
+    busy=true;syncControls();try{
         const body={password:fd.get('password')};
         if(f.id==='create')body.names=[fd.get('team0'),fd.get('team1')];
         else body.code=String(fd.get('gameCode')).toUpperCase();
         const result=await api(f.id,body);
         location.href='index.php?'+new URLSearchParams({view:'host',code:result.code});
-    }catch(err){toast(err.message,true);}finally{busy=false;}
+    }catch(err){toast(err.message,true);}finally{busy=false;syncControls();}
 });
 if(view==='lobby')renderLobby();else if(!/^[A-F0-9]{10}$/.test(code)){
     connection(false,'Invalid game');app.innerHTML='<section class="card"><h2>Invalid game code</h2><a href="index.php">Return to lobby ↗</a></section>';

@@ -323,3 +323,8 @@ body.display .fast-stage .fast-row .fq{text-align:center;font-weight:900;grid-co
  body.display .audience-round-status .status-line{font-size:.85rem}
  body.display .fast-stage .fast-row{grid-template-columns:1.5rem minmax(0,1fr) minmax(0,1fr)}
 }
+
+/* Transaction lock indicators and a compact, safe 10-slot stage on short screens. */
+#app[aria-busy="true"] button[data-act]:disabled,#app[aria-busy="true"] select[data-fast-q]:disabled{cursor:wait}
+body.host #app[aria-busy="true"] .host-controls{outline:1px solid #a78667}
+@media(min-width:701px) and (max-height:650px){body.display .party-stage{gap:.35rem}body.display .party-stage>.audience-answer-stage{padding:.5rem .7rem}body.display .audience-answer-stage .answers.fixed-ten{gap:.35rem}body.display .audience-answer-stage .answers.fixed-ten>.answer{min-height:clamp(2.3rem,6.6vh,3.5rem);font-size:clamp(.85rem,2.8vh,1.5rem)}body.display .audience-answer-stage .answers.fixed-ten>.answer .rank{height:clamp(1.4rem,3.6vh,2.1rem)}body.display .show-masthead .show-wordmark{font-size:clamp(1.2rem,3.6vh,2rem)}body.display .show-scores .number{font-size:clamp(1.7rem,7vh,3.4rem)}body.display .audience-round-status .strike{font-size:1.3rem}}
