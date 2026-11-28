@@ -8,11 +8,23 @@ const f=new Function('esc','phaseText',part+'\nreturn {answerBoard,fastBoard,sco
 let n=0;function test(name,fn){fn();n++;console.log('PASS '+name);}
 const s={phase:'play',round:2,question:'HOST_ONLY',answers:[],strikes:2,fastScores:[0,0],settings:{fastTarget:200},fastRows:[],fastVisible:[false,false],names:['<script>','Beta'],scores:[10,20],bank:35,multiplier:2,playing:0,winner:0,faceTurn:0};
 const count=(v,r)=>(v.match(r)||[]).length;
-for(const size of [3,4,5,6,7,8,10]){
+for(const size of [3,4,5,6,7,8,9,10]){
  s.answers=Array.from({length:size},(_,i)=>({text:i===0?'Shown':'PRIVATE',points:10,shown:i===0,revealed:i===0,reviewed:false}));
- test('fixed '+size+' answers',()=>{const p=f.answerBoard(s,false),h=f.answerBoard(s,true);assert.equal(count(p,/class="answer /g),10);assert.equal(count(p,/class="answer empty-slot"/g),10-size);assert(!/HOST_ONLY|PRIVATE|stage-toolbar|FOUND|id="timer"/.test(p));assert(h.includes('HOST_ONLY'));assert.equal(count(h,/class="answer host-answer/g),size);});
+ test('column-first board with '+size+' answers',()=>{
+  const p=f.answerBoard(s,false),h=f.answerBoard(s,true),slots=size<=5?5:10;
+  assert(p.includes('fixed-board '+(size<=5?'single-column':'split-columns')));
+  assert.equal(count(p,/class="answer /g),slots);
+  assert.equal(count(p,/class="answer empty-slot"/g),slots-size);
+  assert(!/HOST_ONLY|PRIVATE|stage-toolbar|FOUND|id="timer"/.test(p));
+  assert(h.includes('HOST_ONLY'));assert.equal(count(h,/class="answer host-answer/g),size);
+  const indices=Array.from(p.matchAll(/data-answer-index="(\d+)"/g),m=>Number(m[1]));
+  assert.equal(indices.join(','),Array.from({length:size},(_,i)=>i).join(','));
+  const fullyRevealed={...s,answers:s.answers.map(a=>({...a,shown:true,revealed:true}))};
+  const revealed=f.answerBoard(fullyRevealed,false);
+  assert(revealed.includes('fixed-board '+(size<=5?'single-column':'split-columns')));
+ });
 }
-test('setup has ten empty slots',()=>{s.phase='setup';assert.equal(count(f.answerBoard(s,false),/empty-slot/g),10);});
+test('setup has five blank slots without revealing the next question layout',()=>{s.phase='setup';const p=f.answerBoard(s,false);assert.equal(count(p,/empty-slot/g),5);assert(p.includes('fixed-board single-column'));});
 test('review is grayscale without label',()=>{s.phase='round_end';s.answers[1].shown=true;s.answers[1].reviewed=true;const p=f.answerBoard(s,false);assert(p.includes('reviewed unearned'));assert(!p.includes('NOT GUESSED'));assert(f.answerBoard(s,true).includes('data-act="review_reveal"'));});
 test('team name escaped',()=>{assert(!f.score(s).includes('<script>'));assert(f.score(s).includes('&lt;script&gt;'));});
 test('fast money questions private',()=>{s.fastRows=[{question:'FAST_SECRET',players:[{visible:false},{visible:false}]}];assert(!f.fastBoard(s,false).includes('FAST_SECRET'));assert(f.fastBoard(s,true).includes('FAST_SECRET'));});
@@ -23,5 +35,12 @@ test('answer tiles omit visible rank but retain point values and host indices',(
  assert(!p.includes('class="rank"'));assert(!h.includes('class="rank"'));
  assert(p.includes('class="points">10</span>'));assert(h.includes('data-index="0"'));
  assert.equal(count(p,/class="answer /g),10);
+});
+test('CSS enforces five rows and column-first placement at every viewport',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'../assets/showtime.css'),'utf8');
+ assert(/\.fixed-board\s*\{[^}]*grid-template-rows:repeat\(5,[^}]*grid-auto-flow:column/.test(css));
+ assert(/\.fixed-board\.single-column\s*\{[^}]*grid-template-columns:minmax\(0,1fr\)/.test(css));
+ assert(/\.fixed-board\.split-columns\s*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/.test(css));
+ assert(!css.includes('last-child:nth-child(odd)'));
 });
 console.log('All '+n+' UI checks passed.');
