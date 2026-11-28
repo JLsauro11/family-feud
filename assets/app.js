@@ -24,24 +24,71 @@ async function api(action,data={}){
     if(!res.ok||result.error){const error=new Error(result.error||'Request failed.');error.status=res.status;throw error;}
     return result;
 }
-function tone(freq,offset,duration,type='sine',volume=.12){
+let master=null,limiter=null,volume=.9;
+const audioBuffers=new Map();
+const soundNames=JSON.parse(app.dataset.sounds||'[]');
+let lastCountdown=-1,lastCountdownRevision=-1;
+const savedVolume=()=>{try{const v=localStorage.getItem('rs8-feud-volume');return v===null?90:Math.min(100,Math.max(0,Number(v)||0));}catch{return 90;}};
+$('volume').value=savedVolume();
+volume=Number($('volume').value)/100;
+$('volume-value').textContent=Math.round(volume*100)+'%';
+$('volume').addEventListener('input',()=>{
+    volume=Number($('volume').value)/100;$('volume-value').textContent=Math.round(volume*100)+'%';
+    if(master)master.gain.setTargetAtTime(volume,audio.currentTime,.025);
+    try{localStorage.setItem('rs8-feud-volume',String(Math.round(volume*100)));}catch{}
+});
+function initAudio(){
+    if(audio)return;
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)throw new Error('Audio is unsupported in this browser.');
+    audio=new AC();
+    master=audio.createGain();master.gain.value=volume;
+    limiter=audio.createDynamicsCompressor();
+    limiter.threshold.value=-8;limiter.knee.value=8;limiter.ratio.value=12;limiter.attack.value=.003;limiter.release.value=.16;
+    limiter.connect(master);master.connect(audio.destination);
+    for(const name of soundNames){
+        fetch('assets/sounds/'+encodeURIComponent(name)+'.mp3',{cache:'force-cache'}).then(r=>{if(!r.ok)throw Error('Audio unavailable');return r.arrayBuffer();}).then(b=>audio.decodeAudioData(b)).then(b=>audioBuffers.set(name,b)).catch(()=>{});
+    }
+}
+function tone(freq,offset,duration,type='sine',peak=.32,endFreq=null){
     if(!sound||!audio||audio.state!=='running')return;
     const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+offset;
-    o.type=type;o.frequency.setValueAtTime(freq,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+duration);
-    o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+duration+.02);
+    o.type=type;o.frequency.setValueAtTime(freq,t);
+    if(endFreq)o.frequency.exponentialRampToValueAtTime(endFreq,t+duration);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+.009);g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    o.connect(g);g.connect(limiter);o.start(t);o.stop(t+duration+.015);
+    o.onended=()=>{o.disconnect();g.disconnect();};
 }
+function hit(offset=0){tone(135,offset,.22,'sawtooth',.42,78);tone(220,offset,.19,'square',.13,120);tone(58,offset,.20,'sine',.48,45);}
+function bell(freq=900,offset=0){tone(freq,offset,.34,'sine',.43);tone(freq*2.01,offset,.24,'sine',.16);tone(freq*3.02,offset,.10,'triangle',.07);}
+function fanfare(big=false){const notes=big?[392,523,659,784,1047]:[440,587,740,880];notes.forEach((f,i)=>{tone(f,i*.12,.34,'triangle',.30);tone(f/2,i*.12,.30,'sine',.18);});tone(big?131:147,.02,.46,'sine',.35);}
 function effect(name){
-    if(!sound)return;
-    if(name==='wrong'||name==='strike3'){for(let i=0;i<(name==='strike3'?3:1);i++)tone(110,i*.18,.15,'sawtooth',.08);}
-    else if(name==='buzz'){tone(450,0,.16,'square',.05);}
-    else if(name==='correct'||name==='top'||name==='control'){tone(660,0,.17);tone(880,.13,.25);}
-    else if(['round_win','winner','jackpot','fast_result'].includes(name)){[523,659,784,1047].forEach((f,i)=>tone(f,i*.1,.32,'triangle'));}
-    else if(name==='round'||name==='fast_start'){tone(330,0,.12);tone(440,.12,.2);}
-    else if(name==='time'){tone(330,0,.2,'square',.04);tone(220,.2,.3,'square',.04);}
+    if(!sound||!audio||audio.state!=='running'||name==='none'||name==='undo')return;
+    const buffer=audioBuffers.get(name);
+    if(buffer){const source=audio.createBufferSource();source.buffer=buffer;source.connect(limiter);source.start();source.onended=()=>source.disconnect();return;}
+    switch(name){
+        case 'wrong':hit();break;
+        case 'strike3':hit();hit(.32);hit(.64);break;
+        case 'buzz':tone(620,0,.20,'square',.19,290);tone(155,0,.20,'sine',.33);break;
+        case 'correct':bell(860);bell(1180,.09);break;
+        case 'top':bell(760);bell(1020,.08);bell(1520,.17);tone(196,0,.3,'triangle',.21);break;
+        case 'control':bell(1000);break;
+        case 'round_win':case 'fast_result':fanfare();break;
+        case 'winner':case 'jackpot':fanfare(true);break;
+        case 'round':tone(196,0,.22,'triangle',.30);tone(392,.10,.23,'triangle',.25);tone(587,.22,.30,'triangle',.23);break;
+        case 'fast_start':tone(196,0,.22,'triangle',.30);tone(294,.11,.22,'triangle',.25);tone(440,.22,.25,'triangle',.25);break;
+        case 'steal':tone(220,0,.24,'triangle',.30,165);tone(330,.17,.35,'triangle',.25,240);break;
+        case 'countdown':tone(700,0,.09,'sine',.22);break;
+        case 'time':tone(330,0,.22,'square',.13,220);tone(165,.18,.35,'sawtooth',.20,110);break;
+    }
 }
 $('sound').addEventListener('click',async()=>{
-    if(!audio){const AC=window.AudioContext||window.webkitAudioContext;if(!AC){toast('Audio is unsupported in this browser.',true);return;}audio=new AC();}
-    try{await audio.resume();sound=!sound;$('sound').textContent='Sound: '+(sound?'On':'Off');if(sound)effect('correct');}catch{toast('Sound could not be enabled.',true);}
+    try{
+        initAudio();await audio.resume();sound=!sound;
+        $('sound').textContent='Sound: '+(sound?'On':'Off');
+        $('sound').setAttribute('aria-pressed',String(sound));
+        if(sound)effect('correct');
+    }catch(e){toast(e.message||'Sound could not be enabled.',true);}
 });
 $('fullscreen').addEventListener('click',async()=>{
     try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Use browser fullscreen mode.');}
@@ -84,7 +131,7 @@ function answerBoard(s,host=false){
         }
         return '<div class="'+cls+'">'+inner+'</div>';
     }).join('');
-    return '<section class="card"><div class="roundbar"><span class="tag">'+esc(roundLabel(s))+'</span>'+timerMarkup()+'</div><div class="question">'+(visible?esc(s.question):'Get ready to play!')+'</div><div class="'+(host?'host-answers':'answers')+'">'+(visible?answers:'')+'</div><div class="strikes" aria-label="'+s.strikes+' strikes">'+[0,1,2].map(i=>'<span class="strike '+(i<s.strikes?'on':'')+'">✕</span>').join('')+'</div><div class="status-line">'+esc(phaseText(s))+'</div></section>';
+    return '<section class="card"><div class="roundbar"><span class="tag">'+esc(roundLabel(s))+'</span>'+timerMarkup()+'</div><div class="question">'+(visible?esc(s.question):'Get ready to play!')+'</div><div class="'+(host?'host-answers':'answers rows-'+Math.ceil(s.answers.length/2))+'">'+(visible?answers:'')+'</div><div class="strikes" aria-label="'+s.strikes+' strikes">'+[0,1,2].map(i=>'<span class="strike '+(i<s.strikes?'on':'')+'">✕</span>').join('')+'</div><div class="status-line">'+esc(phaseText(s))+'</div></section>';
 }
 function fastBoard(s,host=false){
     const sum=s.fastScores[0]+s.fastScores[1],target=s.settings.fastTarget;
@@ -100,7 +147,7 @@ function shareLinks(s){
 }
 function setup(s){
     const field=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" required name="'+key+'" value="'+s.settings[key]+'"></label>';
-    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="notice"><strong>Question editor.</strong> Sample survey points are fictional. Keep exactly 5 regular questions (four rounds + sudden death) and 5 Fast Money questions. Enter answers as text and points; each question totals at most 100. Highest points are automatically ranked first.</div><label>Regular rounds / JSON<textarea name="rounds" rows="13" required spellcheck="false">'+esc(JSON.stringify(s.rounds,null,2))+'</textarea></label><label>Fast Money / JSON<textarea name="fastQuestions" rows="13" required spellcheck="false">'+esc(JSON.stringify(s.fastQuestions,null,2))+'</textarea></label><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
+    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="notice"><strong>Question editor.</strong> Tagalog sample questions are included. Sample survey points are fictional. Keep exactly 5 regular questions (four rounds + sudden death) and 5 Fast Money questions. Enter answers as text and points; each question totals at most 100. Highest points are automatically ranked first.</div><label>Regular rounds / JSON<textarea name="rounds" rows="13" required spellcheck="false">'+esc(JSON.stringify(s.rounds,null,2))+'</textarea></label><label>Fast Money / JSON<textarea name="fastQuestions" rows="13" required spellcheck="false">'+esc(JSON.stringify(s.fastQuestions,null,2))+'</textarea></label><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
 }
 function controls(s){
     let html='';
@@ -139,7 +186,7 @@ function renderBuzzer(s){
 }
 function renderLobby(){
     connection(true,'Game lobby');
-    app.innerHTML='<div class="lobby"><section class="hero"><div class="eyebrow">Live event edition</div><h1>Family <span>Feud.</span></h1><p class="muted">Two teams. One survey. A room full of energy. Create a live game, control the board privately and connect the audience screen and team buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">LIVE BUZZERS</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="gold">Create game</button></form><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
+    app.innerHTML='<div class="lobby"><section class="hero"><div class="hero-brand"><img src="assets/rs8-logo.webp" width="240" height="80" alt="RS8 Taiwan Speed Factory"></div><div class="eyebrow">RS8 • Live event edition</div><h1>Family <span>Feud.</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session at ikonekta ang LED wall at mobile buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">LIVE BUZZERS</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="gold">Create game</button></form><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
 }
 let expiredRevision=-1;
 function tick(){
@@ -147,14 +194,25 @@ function tick(){
     if(state.deadline===null){el.textContent='—';el.classList.remove('expired');return;}
     const seconds=Math.max(0,Math.ceil((state.deadline-(Date.now()+clockOffset))/1000));
     el.textContent=seconds+'s';el.classList.toggle('expired',seconds===0);
+    if(lastCountdownRevision!==state.revision){lastCountdownRevision=state.revision;lastCountdown=-1;}
+    if(seconds>0&&seconds<=3&&lastCountdown!==seconds){lastCountdown=seconds;effect('countdown');}
     if(seconds===0&&expiredRevision!==state.revision){expiredRevision=state.revision;effect('time');}
 }
 function apply(next){
     if(next.revision<lastRevision)return;
+    const prior=state;
     clockOffset=next.serverNow-Date.now();state=next;
     if(next.revision!==lastRevision){
         const previous=lastRevision;lastRevision=next.revision;expiredRevision=-1;
-        if(previous!==-1)effect(next.event);
+        if(previous!==-1){
+            const newAnswers=prior&&prior.round===next.round?next.answers.map((a,i)=>a.revealed&&!prior.answers[i]?.revealed?i:-1).filter(i=>i>=0):[];
+            if(newAnswers.length&&['control','round_win'].includes(next.event)){
+                effect(newAnswers.includes(0)?'top':'correct');
+                if(next.event==='round_win')setTimeout(()=>effect('round_win'),470);
+            }else if(next.event==='strike3'){effect('strike3');}
+            else if(next.event==='round_win'&&prior?.phase==='steal'&&next.roundWinner!==prior.playing){effect('steal');setTimeout(()=>effect('round_win'),420);}
+            else effect(next.event);
+        }
         if(view==='host')renderHost(next);else if(view==='display')renderDisplay(next);else if(view==='buzzer')renderBuzzer(next);
     }
     tick();

@@ -38,7 +38,7 @@ function validateQuestions(mixed $qs,int $count,bool $fast=false): array {
     }
     return $out;
 }
-function samples(): array {
+function legacySamples(): array {
     $make=fn($q,$a)=>['question'=>$q,'answers'=>array_map(fn($t,$p)=>['text'=>$t,'points'=>$p],array_keys($a),array_values($a))];
     return [
       'rounds'=>[
@@ -56,6 +56,38 @@ function samples(): array {
         $make('Name a way to travel to work.',['Motorcycle'=>34,'Car'=>28,'Jeepney'=>22,'Bus'=>12,'Walk'=>4])
       ]
     ];
+}
+function samples(): array {
+    $make=fn($q,$a)=>['question'=>$q,'answers'=>array_map(fn($t,$p)=>['text'=>$t,'points'=>$p],array_keys($a),array_values($a))];
+    return [
+      'rounds'=>[
+        $make('Magbanggit ng ginagawa agad ng tao pagkagising.',['Nagsisipilyo'=>35,'Tinitingnan ang cellphone'=>25,'Naliligo'=>15,'Umiinom ng kape'=>12,'Kumakain ng almusal'=>8,'Inaayos ang kama'=>5]),
+        $make('Magbanggit ng karaniwang dinadala sa Christmas party.',['Pagkain'=>32,'Regalo'=>26,'Inumin'=>20,'Camera / cellphone'=>12,'Palaro'=>7,'Dekorasyon'=>3]),
+        $make('Magbanggit ng dahilan kung bakit nahuhuli sa trabaho ang isang tao.',['Trapik'=>40,'Napahaba ang tulog'=>30,'Sira ang sasakyan'=>13,'Masamang panahon'=>9,'May nakalimutan'=>8]),
+        $make('Magbanggit ng karaniwang makikita sa piyesta.',['Lechon'=>34,'Tindahan ng pagkain'=>24,'Musika'=>19,'Palaro'=>13,'Palamuti'=>10]),
+        $make('Magbanggit ng karaniwang inumin sa almusal.',['Kape'=>55,'Gatas'=>22,'Juice'=>15,'Tsaa'=>8])
+      ],
+      'fast'=>[
+        $make('Magbanggit ng isang prutas.',['Mangga'=>38,'Saging'=>25,'Mansanas'=>20,'Dalandan / orange'=>12,'Pinya'=>5]),
+        $make('Magbanggit ng karaniwang alagang hayop.',['Aso'=>42,'Pusa'=>30,'Isda'=>15,'Ibon'=>10,'Kuneho'=>3]),
+        $make('Magbanggit ng isang mainit na inumin.',['Kape'=>40,'Tsaa'=>30,'Tsokolate'=>20,'Gatas'=>10]),
+        $make('Magbanggit ng asignatura sa paaralan.',['Matematika'=>35,'Ingles'=>25,'Agham'=>20,'Kasaysayan'=>12,'PE'=>8]),
+        $make('Magbanggit ng paraan ng pagpasok sa trabaho.',['Motorsiklo'=>34,'Kotse'=>28,'Jeepney'=>22,'Bus'=>12,'Paglalakad'=>4])
+      ]
+    ];
+}
+function translateLegacySamples(array &$s): void {
+    // Translate only exact, unchanged original examples. Preserve answer order,
+    // revealed indexes, scores, saved game history, and all custom questions.
+    $legacy=legacySamples();$tagalog=samples();
+    foreach(['rounds'=>'rounds','fastQuestions'=>'fast'] as $field=>$source){
+        foreach($s[$field]??[] as $i=>$q){
+            if(isset($legacy[$source][$i])&&$q===$legacy[$source][$i]){
+                $s[$field][$i]=$tagalog[$source][$i];
+            }
+        }
+    }
+    if(isset($s['undo'])&&is_array($s['undo'])) translateLegacySamples($s['undo']);
 }
 function fresh(array $names): array {
     $sample=samples();
@@ -199,6 +231,7 @@ function hostAction(array &$s,string $action,array $b): void {
     }
 }
 function publicView(array $s,bool $host): array {
+    translateLegacySamples($s);
     $q=question($s);$ended=in_array($s['phase'],['round_end','fast_ready1','fast1','fast_ready2','fast2','complete'],true);
     $out=$s;unset($out['undo'],$out['tokens'],$out['rounds'],$out['fastQuestions'],$out['fastPicks']);
     $out['question']=$q['question'];$out['multiplier']=multiplier($s);
@@ -282,6 +315,7 @@ try {
     $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=? FOR UPDATE');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
     if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
     $s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+    translateLegacySamples($s);
     if($action==='buzz'){
         $team=intRange($b['team']??null,0,1,'Team');
         insist(is_string($b['token']??null)&&hash_equals($s['tokens'][$team],$b['token']),'Invalid team link.');

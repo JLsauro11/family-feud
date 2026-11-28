@@ -47,3 +47,82 @@ body{display:block;width:100%;max-width:none;margin:0}
   #top .connection{flex:1 1 auto;text-align:left}
   #app .lobby .hero h1{font-size:clamp(2.5rem,11vw,3rem)}
 }
+
+
+/* RS8 PREMIUM EVENT EDITION: dark metal, racing red, polished silver. */
+:root{--bg:#080809;--panel:#141416;--line:#333337;--ink:#fafafa;--muted:#a9abb0;--gold:#f1f2f4;--blue:#d51b2b;--red:#ff3145;--green:#35db9c;--radius:15px}
+body{background:radial-gradient(ellipse at 70% 0,#310b10 0,transparent 44%),radial-gradient(ellipse at 8% 35%,#1a1a1e 0,transparent 45%),#080809}
+#top{background:#0b0b0d;border-bottom:1px solid #36363b;box-shadow:inset 0 -2px 0 #b71926;position:relative}
+.brand-logo{display:block;object-fit:contain;max-width:clamp(82px,12vw,144px);height:auto;border-radius:5px;background:#f4f4f4}
+.brand{gap:.8rem;font-weight:900;letter-spacing:.03em}
+.brand b{color:#ff3446}.brand small{color:#a7a8ad;letter-spacing:.12em}
+.eyebrow{color:#ff4555;letter-spacing:.17em}
+.card{background:linear-gradient(145deg,#1a1a1d 0%,#111113 65%);border-color:#36363a;box-shadow:0 8px 25px #0003,inset 0 1px 0 #ffffff09}
+a{color:#d4d6db}a:hover{color:#ff5361}
+button{background:linear-gradient(180deg,#e32435,#b71222);border-color:#ef3547;color:#fff}
+button:hover:not(:disabled){filter:brightness(1.09)}
+.ghost{background:linear-gradient(180deg,#26262a,#18181b);border-color:#44444a;color:#f0f0f2}
+.gold{background:linear-gradient(180deg,#ff4655,#c40e20);border-color:#ff5361;color:white;box-shadow:0 3px 12px #db20331a}
+.danger{background:linear-gradient(180deg,#bc192b,#8d1020);border-color:#df3345}
+.success{background:linear-gradient(180deg,#16735a,#105441);border-color:#299b76}
+input,select,textarea{background:#0b0b0d;border-color:#404045;color:#f5f5f7}
+input:focus,select:focus,textarea:focus{border-color:#ec3546}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline-color:#ff5968}
+.tag{background:#29292d;color:#e8e8eb;border:1px solid #45454a;letter-spacing:.055em}
+#app .lobby .hero h1{font-weight:950;letter-spacing:-.06em;text-shadow:0 3px 0 #232327}
+#app .lobby .hero h1 span{color:#ff263a;text-shadow:0 3px 0 #78101b}
+.hero-brand{width:min(240px,70%);margin:0 0 1.5rem;overflow:hidden;border-radius:7px;border:1px solid #6b6b71;background:white}
+.hero-brand img{width:100%;height:auto;display:block}
+#app .lobby{align-items:center}
+.scoreboard{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+.score{background:linear-gradient(150deg,#25262a,#131315 75%);border-color:#53555b}
+.score.team1{background:linear-gradient(150deg,#3b151b,#171215 75%);border-color:#73303b}
+.score.active{border-color:#ff3446;box-shadow:inset 0 0 0 1px #ff3446,0 0 22px #f6273b20}
+.score .number{color:#f4f5f7;text-shadow:0 2px 2px #000a}
+.score.team1 .number{color:#f5e7e9}
+.bank .number{color:#ff3b4d}
+.question{color:#f5f5f6;letter-spacing:-.025em;text-shadow:0 2px 2px #0006}
+.answers{gap:.65rem}
+.answers.rows-2{grid-template-rows:repeat(2,minmax(0,1fr))}
+.answers.rows-3{grid-template-rows:repeat(3,minmax(0,1fr))}
+.answers.rows-4{grid-template-rows:repeat(4,minmax(0,1fr))}
+.answer{border-color:#525259;background:linear-gradient(120deg,#343438,#171719);box-shadow:inset 0 1px 0 #ffffff12}
+.answer .rank{background:#0a0a0c;color:#e3e4e6;border:1px solid #46464b}
+.answer .points{color:#f1f1f3}
+.answer.hidden{background:linear-gradient(120deg,#232326,#111113);border-color:#38383d}
+.answer.hidden .answer-text{color:#74757b}
+.answer.revealed{border-color:#ed4252;background:linear-gradient(110deg,#971522,#421015);box-shadow:inset 0 1px 0 #ff646a44}
+.answer.revealed .rank{background:#d02132;border-color:#fb5262;color:white}
+.answer.unearned{opacity:.7}
+.answer.host-answer.hidden .answer-text{letter-spacing:normal;text-align:left;color:#f1f2f4;font-weight:750}
+.answer.host-answer:not(:disabled):hover{background:linear-gradient(120deg,#49494e,#242427);border-color:#ff4354}
+.strike{color:#35353b}.strike.on{color:#ff3044;text-shadow:0 0 16px #ff2b4160}
+.status-line{color:#f0f1f3}
+.timer{border:1px solid #45454a;border-radius:8px;padding:.22rem .6rem;background:#0b0b0d}
+.timer.expired{color:#ff4757;border-color:#8b2733}
+.notice,.fast-row{background:#202024;border-color:#414147}
+.big-message{background:linear-gradient(100deg,#400d13,#1b0b0e);border-color:#ec394a;color:#fff}
+.buzzer-button.blue{background:radial-gradient(circle at 40% 28%,#eceef1,#9fa3aa 55%,#45474c);color:#161619;border-color:#f6f7f9;box-shadow:0 10px 0 #33353a}
+.buzzer-button{background:radial-gradient(circle at 40% 28%,#ff6b76,#e52035 58%,#8e1020);border-color:#ff9ca5;box-shadow:0 10px 0 #6c0e19}
+.buzzer-button:not(:disabled):active{transform:translateY(6px);box-shadow:0 4px 0 #38383d}
+.host-grid .sidebar .host-controls{order:-1}
+.host-grid .sidebar .links{display:grid}
+.volume-control{display:flex;align-items:center;gap:.4rem;font-size:.72rem;font-weight:700;color:var(--muted);white-space:nowrap}
+.volume-control input{width:74px;padding:0;accent-color:#e52338;min-height:30px;border:0}
+.volume-control output{min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
+#toast{background:#28282d;border-color:#63636a}
+#toast.error{background:#48121a;border-color:#dc3446}
+body.display #app{max-width:1900px;align-content:center}
+body.display .answer.revealed .answer-text{animation:reveal .25s ease-out}
+@media(min-width:901px){body.host #app{padding-top:1.2rem}body.host .question{font-size:clamp(1.4rem,2.65vw,2.65rem)}body.host .score .number,body.host .bank .number{font-size:clamp(2rem,3.8vw,3.5rem)}}
+@media(max-width:560px){
+ #top .brand{gap:.4rem;min-width:0}
+ .brand-logo{max-width:76px}
+ #top .brand small{letter-spacing:.05em}
+ .volume-control{order:2;flex-basis:100%;justify-content:flex-end}
+ .volume-control input{width:64px}
+ .answers.rows-2,.answers.rows-3,.answers.rows-4{grid-template-rows:none;grid-auto-flow:row}
+ body.display #app{align-content:start}
+ #app .lobby .hero-brand{margin-bottom:.8rem}
+}
+@media(prefers-reduced-motion:reduce){body.display .answer.revealed .answer-text{animation:none}}
