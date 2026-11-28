@@ -124,7 +124,7 @@ function answerBoard(s,host=false){
     const answers=s.answers.map((a,i)=>{
         const shown=host||a.shown;
         const text=shown?esc(a.text):'•••••';
-        const note=a.reviewed?'<small class="review-note">NOT GUESSED</small>':host&&s.phase==='round_end'&&!a.shown?'<small class="review-note">CLICK TO REVEAL</small>':'';
+        const note=host&&s.phase==='round_end'&&!a.shown?'<small class="review-note">CLICK TO REVEAL</small>':'';
         const inner='<span class="rank">'+(i+1)+'</span><span class="answer-text">'+text+note+'</span><span class="points">'+(shown?a.points:'—')+'</span>';
         const cls='answer '+(host?'host-answer ':'')+(a.revealed?'revealed':a.reviewed?'reviewed unearned':'hidden');
         if(host){
