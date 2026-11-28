@@ -246,7 +246,22 @@ try {
             insist(is_array($names)&&count($names)===2,'Two team names required.');
             $s=fresh([cleanText($names[0]??null,80),cleanText($names[1]??null,80)]);
             $code=strtoupper(bin2hex(random_bytes(5)));
-            $stmt=$pdo->prepare('INSERT INTO feud_games(code,state) VALUES (?,?)');$stmt->execute([$code,json_encode($s,JSON_THROW_ON_ERROR)]);
+            $payload=json_encode($s,JSON_THROW_ON_ERROR);
+            try {
+                $stmt=$pdo->prepare('INSERT INTO feud_games(code,state) VALUES (?,?)');
+                $stmt->execute([$code,$payload]);
+            } catch(PDOException $e) {
+                // Initialize the schema only after successful administrator authentication,
+                // and only if the table does not already exist. Never overwrite existing data.
+                if((int)($e->errorInfo[1]??0)!==1146 && (string)$e->getCode()!=='42S02') throw $e;
+                $pdo->exec("CREATE TABLE IF NOT EXISTS feud_games (
+                    code CHAR(10) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+                    state LONGTEXT NOT NULL,
+                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                $stmt=$pdo->prepare('INSERT INTO feud_games(code,state) VALUES (?,?)');
+                $stmt->execute([$code,$payload]);
+            }
         }else{
             insist(preg_match('/^[A-F0-9]{10}$/D',$code)===1,'Invalid game code.');
             $stmt=$pdo->prepare('SELECT code FROM feud_games WHERE code=?');$stmt->execute([$code]);if(!$stmt->fetchColumn())fail('Game not found.',404);
@@ -288,6 +303,26 @@ try {
     if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();fail($e->getMessage(),409);
 } catch(JsonException $e){
     if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();fail('Invalid JSON.',400);
+} catch(PDOException $e){
+    if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();
+    // Keep connection strings, usernames and raw database messages out of HTTP responses.
+    $driver=(int)($e->errorInfo[1]??0);
+    $sqlstate=(string)($e->errorInfo[0]??$e->getCode());
+    error_log('Family Feud database error: SQLSTATE '.$sqlstate.' / driver '.$driver);
+    $message=match($driver){
+        1044 => 'Database access denied (1044). Assign the MySQL user to the correct database in Hostinger.',
+        1045,1698 => 'Database login rejected ('.$driver.'). Check the exact MySQL username and password in config.local.php.',
+        1046,1049 => 'Database not found ('.$driver.'). Check the complete database name in config.local.php.',
+        2002,2003,2005,2006,2013 => 'Database connection unavailable ('.$driver.'). Check the MySQL host and server availability.',
+        1142,1143,1227 => 'Database permission denied ('.$driver.'). Grant the MySQL user SELECT, INSERT, UPDATE and CREATE permissions, or import database/schema.sql manually.',
+        1146 => 'Game table missing (1146). Import database/schema.sql in phpMyAdmin, then create a game.',
+        1054,1136,1364 => 'Database schema mismatch ('.$driver.'). Check that feud_games matches database/schema.sql. Do not delete existing games.',
+        default => $sqlstate==='42S02'?'Game table missing. Import database/schema.sql in phpMyAdmin.':
+            (str_contains(strtolower($e->getMessage()),'could not find driver')?'PDO MySQL driver is missing. Enable pdo_mysql in the PHP configuration.':'Database operation failed (SQLSTATE '.$sqlstate.', code '.$driver.'). Check the Hostinger PHP error log.')
+    };
+    fail($message,503);
 } catch(Throwable $e){
-    if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();error_log('Family Feud: '.$e->getMessage());fail('Server or database error. Check installation and PHP logs.',500);
+    if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();
+    error_log('Family Feud runtime error: '.get_class($e).' at '.basename($e->getFile()).':'.$e->getLine());
+    fail('PHP runtime error. Check the PHP error log and confirm PHP 8.1+ is enabled.',500);
 }
