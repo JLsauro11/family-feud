@@ -93,12 +93,11 @@ function fresh(array $names): array {
     $sample=samples();
     return [
       'names'=>$names,'scores'=>[0,0],'phase'=>'setup','round'=>0,'playing'=>null,'control'=>null,
-      'buzz'=>null,'faceFirst'=>null,'faceTurn'=>null,'faceRank'=>null,'strikes'=>0,'revealed'=>[],
+      'buzz'=>null,'faceFirst'=>null,'faceTurn'=>null,'faceRank'=>null,'strikes'=>0,'revealed'=>[],'reviewRevealed'=>[],
       'bank'=>0,'roundWinner'=>null,'winner'=>null,'deadline'=>null,'revision'=>0,'event'=>'none',
       'rounds'=>$sample['rounds'],'fastQuestions'=>$sample['fast'],
       'fastPicks'=>[array_fill(0,5,null),array_fill(0,5,null)],'fastVisible'=>[false,false],
-      'settings'=>['target'=>300,'answerSeconds'=>5,'stealSeconds'=>15,'stealExtra'=>false,'fast1Seconds'=>20,'fast2Seconds'=>25,'fastTarget'=>200],
-      'tokens'=>[bin2hex(random_bytes(16)),bin2hex(random_bytes(16))]
+      'settings'=>['target'=>300,'answerSeconds'=>5,'stealSeconds'=>15,'stealExtra'=>false,'fast1Seconds'=>20,'fast2Seconds'=>25,'fastTarget'=>200]
     ];
 }
 function multiplier(array $s): int { return [1,1,2,3,3][$s['round']]; }
@@ -107,7 +106,7 @@ function alarm(array &$s,int $seconds): void { $s['deadline']=nowms()+1000*$seco
 function startRound(array &$s,int $round): void {
     $s['round']=$round;$s['phase']='faceoff';$s['playing']=null;$s['control']=null;
     $s['buzz']=null;$s['faceFirst']=null;$s['faceTurn']=null;$s['faceRank']=null;
-    $s['strikes']=0;$s['revealed']=[];$s['bank']=0;$s['roundWinner']=null;$s['deadline']=null;
+    $s['strikes']=0;$s['revealed']=[];$s['reviewRevealed']=[];$s['bank']=0;$s['roundWinner']=null;$s['deadline']=null;
     $s['event']='round';
 }
 function reveal(array &$s,int $index): void {
@@ -200,6 +199,21 @@ function hostAction(array &$s,string $action,array $b): void {
         $s['playing']=$b['choice']==='play'?$s['control']:1-$s['control'];$s['phase']='play';$s['event']='play';
         if(count($s['revealed'])===count(question($s)['answers']))complete($s,$s['playing']);
         else alarm($s,$s['settings']['answerSeconds']);break;
+      case 'review_reveal':
+      case 'review_all':
+        insist($phase==='round_end','Remaining answers can only be revealed after the round ends.');
+        $review=$s['reviewRevealed']??[];
+        if($action==='review_reveal'){
+            $i=intRange($b['index']??null,0,count(question($s)['answers'])-1,'Answer');
+            insist(!in_array($i,$s['revealed'],true)&&!in_array($i,$review,true),'Answer already shown.');
+            $review[]=$i;
+        }else{
+            $remaining=array_values(array_diff(array_keys(question($s)['answers']),$s['revealed'],$review));
+            insist(count($remaining)>0,'All answers are already shown.');
+            $review=array_merge($review,$remaining);
+        }
+        // Presentation-only reveal: never change round bank, scores, strikes or winner.
+        $s['reviewRevealed']=$review;$s['event']='review_reveal';break;
       case 'next':
         insist($phase==='round_end','Finish the current round first.');
         if($s['winner']!==null){$s['phase']='fast_ready1';$s['deadline']=null;$s['event']='winner';}
@@ -232,12 +246,14 @@ function hostAction(array &$s,string $action,array $b): void {
 }
 function publicView(array $s,bool $host): array {
     translateLegacySamples($s);
-    $q=question($s);$ended=in_array($s['phase'],['round_end','fast_ready1','fast1','fast_ready2','fast2','complete'],true);
+    $q=question($s);$review=$s['reviewRevealed']??[];
     $out=$s;unset($out['undo'],$out['tokens'],$out['rounds'],$out['fastQuestions'],$out['fastPicks']);
     $out['question']=$q['question'];$out['multiplier']=multiplier($s);
-    $out['answers']=array_map(function($a,$i)use($s,$host,$ended){
-        $shown=in_array($i,$s['revealed'],true);
-        return ['text'=>$host||$shown||$ended?$a['text']:null,'points'=>$host||$shown||$ended?$a['points']:null,'revealed'=>$shown,'shown'=>$shown||$ended];
+    $out['answers']=array_map(function($a,$i)use($s,$host,$review){
+        $guessed=in_array($i,$s['revealed'],true);
+        $reviewed=in_array($i,$review,true);
+        $shown=$guessed||$reviewed;
+        return ['text'=>$host||$shown?$a['text']:null,'points'=>$host||$shown?$a['points']:null,'revealed'=>$guessed,'reviewed'=>$reviewed,'shown'=>$shown];
     },$q['answers'],array_keys($q['answers']));
     $out['fastRows']=[];
     foreach($s['fastQuestions'] as $i=>$fq){
@@ -250,7 +266,7 @@ function publicView(array $s,bool $host): array {
     }
     $out['fastScores']=array_map(fn($p)=>($host||$s['fastVisible'][$p])?fastScore($s,$p):0,[0,1]);
     $out['serverNow']=nowms();
-    if($host){$out['rounds']=$s['rounds'];$out['fastQuestions']=$s['fastQuestions'];$out['fastPicks']=$s['fastPicks'];$out['tokens']=$s['tokens'];$out['canUndo']=isset($s['undo']);}
+    if($host){$out['rounds']=$s['rounds'];$out['fastQuestions']=$s['fastQuestions'];$out['fastPicks']=$s['fastPicks'];$out['canUndo']=isset($s['undo']);}
     return $out;
 }
 try {
@@ -310,29 +326,23 @@ try {
         if($requestedHost&&!$host)fail('Host login required. Recover from the lobby.',403);
         send(publicView(json_decode($raw,true,64,JSON_THROW_ON_ERROR),$requestedHost&&$host));
     }
-    if($action!=='buzz'&&!$host)fail('Host login required.',403);
+    if($action==='buzz')fail('Mobile buzzers are disabled. Use the external buzzer and host controls.',410);
+    if(!$host)fail('Host login required.',403);
     $pdo->beginTransaction();
     $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=? FOR UPDATE');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
     if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
     $s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
     translateLegacySamples($s);
-    if($action==='buzz'){
-        $team=intRange($b['team']??null,0,1,'Team');
-        insist(is_string($b['token']??null)&&hash_equals($s['tokens'][$team],$b['token']),'Invalid team link.');
-        // A buzzer from an older round/re-arm must not claim the next opportunity.
-        insist(($b['revision']??null)===$s['revision'],'Buzzer changed. Try again.');
-        buzzer($s,$team);unset($s['undo']);
-    } else {
-        insist(($b['revision']??null)===$s['revision'],'Game changed. Refresh and try again.');
-        if($action==='undo'){
-            insist(isset($s['undo']),'Nothing to undo.');$revision=$s['revision'];$s=$s['undo'];$s['revision']=$revision;$s['deadline']=null;$s['event']='undo';
-        }else{
-            $old=$s;unset($old['undo']);hostAction($s,$action,$b);$s['undo']=$old;
-        }
+    // All game-changing actions require the authenticated host session.
+    insist(($b['revision']??null)===$s['revision'],'Game changed. Refresh and try again.');
+    if($action==='undo'){
+        insist(isset($s['undo']),'Nothing to undo.');$revision=$s['revision'];$s=$s['undo'];$s['revision']=$revision;$s['deadline']=null;$s['event']='undo';
+    }else{
+        $old=$s;unset($old['undo']);hostAction($s,$action,$b);$s['undo']=$old;
     }
     $s['revision']++;
     $stmt=$pdo->prepare('UPDATE feud_games SET state=? WHERE code=?');$stmt->execute([json_encode($s,JSON_THROW_ON_ERROR),$code]);$pdo->commit();
-    send(publicView($s,$action!=='buzz'&&$host));
+    send(publicView($s,true));
 } catch(DomainException $e){
     if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();fail($e->getMessage(),409);
 } catch(JsonException $e){

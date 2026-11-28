@@ -126,3 +126,15 @@ body.display .answer.revealed .answer-text{animation:reveal .25s ease-out}
  #app .lobby .hero-brand{margin-bottom:.8rem}
 }
 @media(prefers-reduced-motion:reduce){body.display .answer.revealed .answer-text{animation:none}}
+
+
+/* Round review: deliberately distinct from a scored answer. */
+.answer.review-pending{border-style:dashed;border-color:#b2b2b8;cursor:pointer}
+.answer.review-pending:hover{border-color:#fff;background:#303034}
+.answer.reviewed{background:linear-gradient(115deg,#404047,#232326);border-color:#929298;opacity:1}
+.answer.reviewed .rank{background:#252529;border-color:#8b8b94;color:#fff}
+.answer.reviewed .points{color:#d6d6dc}
+.review-note{display:block;margin-top:.18rem;font-size:.61em;letter-spacing:.075em;font-weight:750;color:#c0c0c6;line-height:1.15}
+.review-status{border-left:3px solid #b7b7bf}
+body.display .answer.reviewed .answer-text{animation:reveal .25s ease-out}
+@media(prefers-reduced-motion:reduce){body.display .answer.reviewed .answer-text{animation:none}}

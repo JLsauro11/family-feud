@@ -1,10 +1,10 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
-const view=['host','display','buzzer'].includes(params.get('view'))?params.get('view'):'lobby';
+const legacyBuzzer=params.get('view')==='buzzer';
+const view=legacyBuzzer?'display':['host','display'].includes(params.get('view'))?params.get('view'):'lobby';
 const code=(params.get('code')||'').toUpperCase();
-const team=params.get('team')==='1'?1:0;
-const token=params.get('token')||'';
+if(legacyBuzzer){const clean=new URL(location.href);clean.search=new URLSearchParams({view:'display',code}).toString();history.replaceState(null,'',clean);}
 const app=$('app');
 document.body.classList.add(view === 'lobby' ? 'page-lobby' : view);
 let state=null,clockOffset=0,busy=false,online=false,lastRevision=-1,toastTimer=null,audio=null,sound=false;
@@ -70,6 +70,7 @@ function effect(name){
         case 'wrong':hit();break;
         case 'strike3':hit();hit(.32);hit(.64);break;
         case 'buzz':tone(620,0,.20,'square',.19,290);tone(155,0,.20,'sine',.33);break;
+        case 'review_reveal':bell(760);break;
         case 'correct':bell(860);bell(1180,.09);break;
         case 'top':bell(760);bell(1020,.08);bell(1520,.17);tone(196,0,.3,'triangle',.21);break;
         case 'control':bell(1000);break;
@@ -99,7 +100,7 @@ function phaseText(s){
     const n=i=>s.names[i]||'Team';
     switch(s.phase){
         case 'setup':return 'Waiting for the host to start';
-        case 'faceoff':return s.faceTurn===null?'Face-off · Buzz when ready':n(s.faceTurn)+' · Give your answer';
+        case 'faceoff':return s.faceTurn===null?'Face-off · External buzzer ready':n(s.faceTurn)+' · Give your answer';
         case 'choose':return n(s.control)+' wins the face-off · Play or Pass?';
         case 'play':return n(s.playing)+' is playing';
         case 'steal':return n(1-s.playing)+' has one chance to steal!';
@@ -123,11 +124,13 @@ function answerBoard(s,host=false){
     const answers=s.answers.map((a,i)=>{
         const shown=host||a.shown;
         const text=shown?esc(a.text):'•••••';
-        const inner='<span class="rank">'+(i+1)+'</span><span class="answer-text">'+text+'</span><span class="points">'+(shown?a.points:'—')+'</span>';
-        const cls='answer '+(host?'host-answer ':'')+(a.revealed?'revealed':a.shown?'unearned':'hidden');
+        const note=a.reviewed?'<small class="review-note">NOT GUESSED</small>':host&&s.phase==='round_end'&&!a.shown?'<small class="review-note">CLICK TO REVEAL</small>':'';
+        const inner='<span class="rank">'+(i+1)+'</span><span class="answer-text">'+text+note+'</span><span class="points">'+(shown?a.points:'—')+'</span>';
+        const cls='answer '+(host?'host-answer ':'')+(a.revealed?'revealed':a.reviewed?'reviewed unearned':'hidden');
         if(host){
-            const valid=(s.phase==='play'||s.phase==='steal'||(s.phase==='faceoff'&&s.faceTurn!==null))&&!a.revealed;
-            return '<button type="button" class="'+cls+'" data-act="answer" data-index="'+i+'" '+(valid?'':'disabled')+'>'+inner+'</button>';
+            const review=s.phase==='round_end'&&!a.shown;
+            const valid=review||((s.phase==='play'||s.phase==='steal'||(s.phase==='faceoff'&&s.faceTurn!==null))&&!a.revealed);
+            return '<button type="button" class="'+cls+(review?' review-pending':'')+'" data-act="'+(review?'review_reveal':'answer')+'" data-index="'+i+'" '+(valid?'':'disabled')+'>'+inner+'</button>';
         }
         return '<div class="'+cls+'">'+inner+'</div>';
     }).join('');
@@ -142,7 +145,7 @@ function fastBoard(s,host=false){
     return '<section class="card"><div class="roundbar"><span class="tag">FAST MONEY · TARGET '+target+'</span>'+timerMarkup()+'</div><div class="question">'+esc(s.names[s.winner])+' · Fast Money</div><div class="status-line">'+esc(phaseText(s))+'</div><div class="fast-row"><div class="fq">QUESTION</div><strong>PLAYER 1</strong><strong>PLAYER 2</strong></div><div class="fast-rows">'+rows+'</div><div class="fast-summary">'+[s.fastScores[0],s.fastScores[1],sum].map((v,i)=>'<div class="score"><small>'+['PLAYER 1','PLAYER 2','COMBINED'][i]+'</small><div class="number">'+v+(i===2?' / '+target:'')+'</div></div>').join('')+'</div>'+(s.phase==='complete'?'<div class="big-message">'+(sum>=target?'GRAND PRIZE WINNER!':'THANK YOU FOR PLAYING!')+'</div>':'')+'</section>';
 }
 function shareLinks(s){
-    const links=[['LED wall / audience',gameURL('display')],['Buzzer · '+s.names[0],gameURL('buzzer',{team:0,token:s.tokens[0]})],['Buzzer · '+s.names[1],gameURL('buzzer',{team:1,token:s.tokens[1]})]];
+    const links=[['LED wall / audience',gameURL('display')]];
     return '<div class="links">'+links.map(([label,url])=>'<div class="link-row"><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a><a class="tag" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Open ↗</a><button class="ghost tiny" type="button" data-copy="'+esc(url)+'">Copy</button></div>').join('')+'</div>';
 }
 function setup(s){
@@ -153,13 +156,19 @@ function controls(s){
     let html='';
     switch(s.phase){
         case 'faceoff':
-            if(s.faceTurn===null)html='<p class="muted">Wait for a mobile buzzer, or select the first player manually.</p><div class="actions">'+button(s.names[0],'manual_buzz','', 'data-team="0"')+button(s.names[1],'manual_buzz','danger','data-team="1"')+'</div>';
+            if(s.faceTurn===null)html='<div class="notice"><strong>External buzzer mode.</strong> Select the team that pressed your physical buzzer first.</div><div class="actions">'+button(s.names[0]+' first (A)','manual_buzz','ghost','data-team="0"')+button(s.names[1]+' first (B)','manual_buzz','danger','data-team="1"')+'</div>';
             else html='<div class="notice"><strong>'+esc(s.names[s.faceTurn])+'</strong> is answering. Select the correct answer from the board or mark wrong.</div><div class="actions">'+button('Wrong / Time expired','wrong','danger')+'</div>';
             break;
         case 'choose':html='<p>'+esc(s.names[s.control])+' controls the board.</p><div class="actions">'+button('Play','choose','success','data-choice="play"')+button('Pass','choose','ghost','data-choice="pass"')+'</div>';break;
         case 'play':html='<p>Click a correct answer on the private answer board or mark a strike.</p><div class="actions">'+button('✕ Wrong / Time expired','wrong','danger')+'</div>';break;
         case 'steal':html='<p>'+esc(s.names[1-s.playing])+' gets one final answer. Click an unrevealed answer for a successful steal.</p><div class="actions">'+button('Failed steal / Time expired','wrong','danger')+'</div>';break;
-        case 'round_end':html='<div class="notice"><strong>'+esc(s.names[s.roundWinner])+'</strong> earns '+s.bank+' points.</div><div class="actions">'+button(s.winner!==null?'Go to Fast Money':s.round===3?'Start Sudden Death':'Next round','next','gold')+'</div>';break;
+        case 'round_end':{
+            const remaining=s.answers.filter(a=>!a.shown).length;
+            html='<div class="notice"><strong>'+esc(s.names[s.roundWinner])+'</strong> earns '+s.bank+' points. Scores are final for this round.</div><div class="notice review-status"><strong>'+remaining+' unrevealed answer'+(remaining===1?'':'s')+'</strong><br>Click any hidden answer on the private board to reveal it to the audience without awarding points.</div>';
+            if(remaining)html+='<div class="actions">'+button('Reveal all remaining ('+remaining+')','review_all','ghost')+'</div>';
+            html+='<div class="actions">'+button(s.winner!==null?'Go to Fast Money':s.round===3?'Start Sudden Death':'Next round','next','gold')+'</div>';
+            break;}
+
         case 'fast_ready1':case 'fast_ready2':html='<p>'+(s.phase==='fast_ready1'?'Keep Player 2 isolated.':'Bring Player 2 in. Repeated answers are not accepted.')+'</p><div class="actions">'+button('Start Player '+(s.phase==='fast_ready1'?'1':'2'),'fast_start','gold')+'</div>';break;
         case 'fast1':case 'fast2':{
             const p=s.phase==='fast1'?0:1;
@@ -169,24 +178,18 @@ function controls(s){
     }
     const hasTimer=['faceoff','play','steal'].includes(s.phase)&&!(s.phase==='faceoff'&&s.faceTurn===null);
     if(hasTimer)html+='<div class="actions">'+button('Restart timer','timer','ghost')+button('Stop timer','timer','ghost','data-stop="1"')+'</div>';
-    return '<section class="card host-controls"><div class="eyebrow">Live controls</div><h2>'+esc(phaseText(s))+'</h2>'+html+'<div class="actions">'+button('↶ Undo last host action','undo','ghost',s.canUndo?'':'disabled')+'</div><div class="host-tips">Keyboard: 1–8 reveal an answer · X marks wrong. Host decides synonyms, expired answers and disputed calls.</div></section>';
+    return '<section class="card host-controls"><div class="eyebrow">Live controls</div><h2>'+esc(phaseText(s))+'</h2>'+html+'<div class="actions">'+button('↶ Undo last host action','undo','ghost',s.canUndo?'':'disabled')+'</div><div class="host-tips">Keyboard: A/B selects first team · 1–8 reveal an answer · X marks wrong. Reveals after the round never award points.</div></section>';
 }
 function isFast(s){return s.phase.startsWith('fast')||s.phase==='complete';}
 function renderHost(s){
-    app.innerHTML='<div class="roundbar"><div><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><a href="index.php">Lobby ↗</a></div>'+score(s)+'<div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack"><section class="card"><div class="eyebrow">Device links</div><h2>Connect your screens</h2>'+shareLinks(s)+'<p class="host-tips">Open display on the TV; send each team only its own mobile buzzer link. Activate sound on the display.</p></section>'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Use Save &amp; start game to begin with the selected settings. The public display will update automatically.</p></section>':controls(s))+'</aside></div>';
+    app.innerHTML='<div class="roundbar"><div><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><a href="index.php">Lobby ↗</a></div>'+score(s)+'<div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack"><section class="card"><div class="eyebrow">Device links</div><h2>Connect your screens</h2>'+shareLinks(s)+'<p class="host-tips">Open the audience display on the TV or LED wall. Use your external buzzers and select the first team here. Activate sound on one device only.</p></section>'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Use Save &amp; start game to begin with the selected settings. The public display will update automatically.</p></section>':controls(s))+'</aside></div>';
 }
 function renderDisplay(s){
     app.innerHTML='<div class="display-layout">'+score(s)+(isFast(s)?fastBoard(s):answerBoard(s))+(s.phase==='round_end'?'<div class="big-message">'+esc(s.names[s.roundWinner])+' WINS '+s.bank+' POINTS'+(s.winner!==null?' · GAME WINNER':'')+'</div>':'')+'</div>';
 }
-function renderBuzzer(s){
-    const enabled=s.phase==='faceoff'&&s.buzz===null&&s.faceTurn===null&&token;
-    let msg=enabled?'READY — TAP TO BUZZ':s.phase==='faceoff'&&s.buzz===team?'YOU BUZZED FIRST!':s.phase==='faceoff'&&s.buzz!==null?esc(s.names[s.buzz])+' buzzed first':'Wait for the next face-off';
-    if(!token)msg='Invalid team link. Ask the host for your link.';
-    app.innerHTML='<div class="buzzer-shell"><section class="card"><span class="eyebrow">Team buzzer · Game '+esc(code)+'</span><h1>'+esc(s.names[team])+'</h1>'+score(s)+'<div class="question">'+esc(s.phase==='setup'?'Game not started':s.question)+'</div><div class="buzzer-status">'+msg+'</div><button type="button" class="buzzer-button '+(team===0?'blue':'')+'" data-act="buzz" '+(enabled?'':'disabled')+'>BUZZ!</button><p class="muted">'+esc(phaseText(s))+'</p>'+timerMarkup()+'</section><div class="notice">Keep this screen open. The first valid buzzer request received by the server locks both buttons. Network latency may affect timing.</div></div>';
-}
 function renderLobby(){
     connection(true,'Game lobby');
-    app.innerHTML='<div class="lobby"><section class="hero"><div class="hero-brand"><img src="assets/rs8-logo.webp" width="240" height="80" alt="RS8 Taiwan Speed Factory"></div><div class="eyebrow">RS8 • Live event edition</div><h1>Family <span>Feud.</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session at ikonekta ang LED wall at mobile buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">LIVE BUZZERS</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="gold">Create game</button></form><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
+    app.innerHTML='<div class="lobby"><section class="hero"><div class="hero-brand"><img src="assets/rs8-logo.webp" width="240" height="80" alt="RS8 Taiwan Speed Factory"></div><div class="eyebrow">RS8 • Live event edition</div><h1>Family <span>Feud.</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session, ikonekta ang LED wall, at gamitin ang inyong external buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">EXTERNAL BUZZER</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="gold">Create game</button></form><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
 }
 let expiredRevision=-1;
 function tick(){
@@ -213,7 +216,7 @@ function apply(next){
             else if(next.event==='round_win'&&prior?.phase==='steal'&&next.roundWinner!==prior.playing){effect('steal');setTimeout(()=>effect('round_win'),420);}
             else effect(next.event);
         }
-        if(view==='host')renderHost(next);else if(view==='display')renderDisplay(next);else if(view==='buzzer')renderBuzzer(next);
+        if(view==='host')renderHost(next);else if(view==='display')renderDisplay(next);
     }
     tick();
 }
@@ -239,11 +242,10 @@ document.addEventListener('click',async e=>{
     if(copy){try{await navigator.clipboard.writeText(copy.dataset.copy);toast('Link copied.');}catch{window.prompt('Copy this link:',copy.dataset.copy);}return;}
     const btn=e.target.closest('button[data-act]');if(!btn||btn.disabled)return;
     const act=btn.dataset.act,data={};
-    if(act==='answer')data.index=Number(btn.dataset.index);
+    if(act==='answer'||act==='review_reveal')data.index=Number(btn.dataset.index);
     if(act==='manual_buzz')data.team=Number(btn.dataset.team);
     if(act==='choose')data.choice=btn.dataset.choice;
     if(act==='timer')data.stop=btn.dataset.stop==='1';
-    if(act==='buzz'){data.team=team;data.token=token;if(!online){toast('Disconnected. Wait for live connection.',true);return;}}
     await mutate(act,data);
 });
 document.addEventListener('change',e=>{
@@ -252,7 +254,8 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{
     if(view!=='host'||!state||e.repeat||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return;
-    if(/^[1-8]$/.test(e.key)){const b=app.querySelector('[data-act="answer"][data-index="'+(Number(e.key)-1)+'"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
+    if(/^[1-8]$/.test(e.key)){const i=Number(e.key)-1;const b=app.querySelector('[data-act="answer"][data-index="'+i+'"],[data-act="review_reveal"][data-index="'+i+'"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
+    else if(/^[ab]$/i.test(e.key)&&state.phase==='faceoff'&&state.faceTurn===null){const b=app.querySelector('[data-act="manual_buzz"][data-team="'+(e.key.toLowerCase()==='a'?0:1)+'"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
     else if(e.key.toLowerCase()==='x'){const b=app.querySelector('[data-act="wrong"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
 });
 document.addEventListener('submit',async e=>{
