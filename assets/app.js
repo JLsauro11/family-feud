@@ -113,7 +113,7 @@ function phaseText(s){
         default:return '';
     }
 }
-function timerMarkup(){return '<span class="timer" id="timer" aria-label="Remaining time">—</span>';}
+function timerMarkup(){return '<div class="timer-wrap"><span class="timer-state" id="timer-state"></span><span class="timer" id="timer" aria-label="Remaining time">—</span></div>';}
 function score(s){
     const active=s.phase==='faceoff'?s.faceTurn:s.phase==='choose'?s.control:s.phase==='steal'?1-s.playing:s.phase==='play'?s.playing:s.roundWinner;
     return '<div class="scoreboard">'+[0,1].map((i)=>'<div class="score team'+i+(active===i?' active':'')+'"><div class="team-name">'+esc(s.names[i])+'</div><div class="number">'+s.scores[i]+'</div><small>TOTAL POINTS</small></div>').join('<div class="bank"><small>ROUND BANK</small><div class="number">'+s.bank+'</div><small>×'+s.multiplier+'</small></div>')+'</div>';
@@ -157,11 +157,11 @@ function controls(s){
     switch(s.phase){
         case 'faceoff':
             if(s.faceTurn===null)html='<div class="notice"><strong>External buzzer mode.</strong> Select the team that pressed your physical buzzer first.</div><div class="actions">'+button(s.names[0]+' first (A)','manual_buzz','ghost','data-team="0"')+button(s.names[1]+' first (B)','manual_buzz','danger','data-team="1"')+'</div>';
-            else html='<div class="notice"><strong>'+esc(s.names[s.faceTurn])+'</strong> is answering. Select the correct answer from the board or mark wrong.</div><div class="actions">'+button('Wrong / Time expired','wrong','danger')+'</div>';
+            else html='<div class="notice"><strong>'+esc(s.names[s.faceTurn])+'</strong> is answering. Select the correct answer from the board or mark wrong.</div><div class="actions">'+button('✕ Wrong answer','wrong','danger')+'</div>';
             break;
         case 'choose':html='<p>'+esc(s.names[s.control])+' controls the board.</p><div class="actions">'+button('Play','choose','success','data-choice="play"')+button('Pass','choose','ghost','data-choice="pass"')+'</div>';break;
-        case 'play':html='<p>Click a correct answer on the private answer board or mark a strike.</p><div class="actions">'+button('✕ Wrong / Time expired','wrong','danger')+'</div>';break;
-        case 'steal':html='<p>'+esc(s.names[1-s.playing])+' gets one final answer. Click an unrevealed answer for a successful steal.</p><div class="actions">'+button('Failed steal / Time expired','wrong','danger')+'</div>';break;
+        case 'play':html='<p>Click a correct answer on the private answer board or mark a strike.</p><div class="actions">'+button('✕ Wrong answer','wrong','danger')+'</div>';break;
+        case 'steal':html='<p>'+esc(s.names[1-s.playing])+' gets one final answer. Click an unrevealed answer for a successful steal.</p><div class="actions">'+button('✕ Failed steal','wrong','danger')+'</div>';break;
         case 'round_end':{
             const remaining=s.answers.filter(a=>!a.shown).length;
             html='<div class="notice"><strong>'+esc(s.names[s.roundWinner])+'</strong> earns '+s.bank+' points. Scores are final for this round.</div><div class="notice review-status"><strong>'+remaining+' unrevealed answer'+(remaining===1?'':'s')+'</strong><br>Click any hidden answer on the private board to reveal it to the audience without awarding points.</div>';
@@ -176,9 +176,11 @@ function controls(s){
             break;}
         case 'complete':html='<div class="notice">Game complete. The results are saved. Create another game in the lobby.</div><a href="index.php">Return to lobby ↗</a>';break;
     }
-    const hasTimer=['faceoff','play','steal'].includes(s.phase)&&!(s.phase==='faceoff'&&s.faceTurn===null);
-    if(hasTimer)html+='<div class="actions">'+button('Restart timer','timer','ghost')+button('Stop timer','timer','ghost','data-stop="1"')+'</div>';
-    return '<section class="card host-controls"><div class="eyebrow">Live controls</div><h2>'+esc(phaseText(s))+'</h2>'+html+'<div class="actions">'+button('↶ Undo last host action','undo','ghost',s.canUndo?'':'disabled')+'</div><div class="host-tips">Keyboard: A/B selects first team · 1–8 reveal an answer · X marks wrong. Reveals after the round never award points.</div></section>';
+    if(s.timerAvailable){
+        const running=s.deadline!==null;
+        html='<div class="timer-panel"><div class="control-label">Answer countdown · '+s.timerSeconds+' seconds</div><div class="actions">'+button('▶ Start Time','timer','success',running?'disabled':'data-stop="0"')+button('■ Stop Time','timer','ghost',running?'data-stop="1"':'disabled')+'</div><p class="host-tips">Start when ready. Stop cancels the countdown. Time up automatically records a wrong answer; start again for the next turn.</p></div>'+html;
+    }
+    return '<section class="card host-controls"><div class="eyebrow">Live controls</div><h2>'+esc(phaseText(s))+'</h2>'+html+'<div class="actions">'+button('↶ Undo last host action','undo','ghost',s.canUndo?'':'disabled')+'</div><div class="host-tips">Keyboard: A/B selects first team · Space starts/stops time · 1–8 reveal · X marks wrong. Reveals after the round never award points.</div></section>';
 }
 function isFast(s){return s.phase.startsWith('fast')||s.phase==='complete';}
 function renderHost(s){
@@ -191,32 +193,70 @@ function renderLobby(){
     connection(true,'Game lobby');
     app.innerHTML='<div class="lobby"><section class="hero"><div class="hero-brand"><img src="assets/rs8-logo.webp" width="240" height="80" alt="RS8 Taiwan Speed Factory"></div><div class="eyebrow">RS8 • Live event edition</div><h1>Family <span>Feud.</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session, ikonekta ang LED wall, at gamitin ang inyong external buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">EXTERNAL BUZZER</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="gold">Create game</button></form><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><label>Administrator password<input type="password" name="password" required autocomplete="current-password"></label><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
 }
-let expiredRevision=-1;
+let lastTimerDeadline=null,timeoutSoundFor=null,lastPopupId=null,popupTimeout=null;
+function hideStrikePopup(){
+    const popup=$('strike-popup');
+    if(popup){popup.hidden=true;popup.classList.remove('show');}
+    clearTimeout(popupTimeout);
+}
+function displayStrikePopup(s,p){
+    if(view!=='display')return;
+    const popup=$('strike-popup');
+    if(!popup)return;
+    clearTimeout(popupTimeout);
+    $('strike-popup-team').textContent=s.names[p.team]||'TEAM';
+    $('strike-popup-marks').textContent=Array.from({length:Math.min(3,Math.max(1,p.count))},()=> '✕').join(' ');
+    $('strike-popup-message').textContent=p.reason==='timeout'?"TIME'S UP":p.count===3?'THREE STRIKES':p.count===2?'TWO STRIKES':'STRIKE';
+    popup.hidden=false;popup.classList.remove('show');
+    // Re-trigger the entrance animation for rapid consecutive wrong answers.
+    void popup.offsetWidth;popup.classList.add('show');
+    popupTimeout=setTimeout(hideStrikePopup,1800);
+}
 function tick(){
     const el=$('timer');if(!el||!state)return;
-    if(state.deadline===null){el.textContent='—';el.classList.remove('expired');return;}
+    const status=$('timer-state');
+    if(state.deadline===null){
+        el.textContent=state.timerAvailable?state.timerSeconds+'s':'—';
+        el.classList.remove('expired','running');
+        if(status)status.textContent=state.timerAvailable?'READY':'';
+        lastTimerDeadline=null;
+        return;
+    }
     const seconds=Math.max(0,Math.ceil((state.deadline-(Date.now()+clockOffset))/1000));
-    el.textContent=seconds+'s';el.classList.toggle('expired',seconds===0);
-    if(lastCountdownRevision!==state.revision){lastCountdownRevision=state.revision;lastCountdown=-1;}
+    el.textContent=seconds+'s';el.classList.toggle('expired',seconds===0);el.classList.toggle('running',seconds>0);
+    if(status)status.textContent=seconds===0?"TIME'S UP":'RUNNING';
+    if(lastTimerDeadline!==state.deadline){lastTimerDeadline=state.deadline;lastCountdown=-1;timeoutSoundFor=null;}
     if(seconds>0&&seconds<=3&&lastCountdown!==seconds){lastCountdown=seconds;effect('countdown');}
-    if(seconds===0&&expiredRevision!==state.revision){expiredRevision=state.revision;effect('time');}
+    // Regular rounds receive the server-authoritative strike sound instead of two overlapping sounds.
+    if(seconds===0&&!state.timerAvailable&&timeoutSoundFor!==state.deadline){timeoutSoundFor=state.deadline;effect('time');}
 }
 function apply(next){
     if(next.revision<lastRevision)return;
     const prior=state;
     clockOffset=next.serverNow-Date.now();state=next;
     if(next.revision!==lastRevision){
-        const previous=lastRevision;lastRevision=next.revision;expiredRevision=-1;
-        if(previous!==-1){
+        const previous=lastRevision;lastRevision=next.revision;
+        if(view==='host')renderHost(next);else if(view==='display')renderDisplay(next);
+        if(next.event==='undo'||(prior&&prior.round!==next.round))hideStrikePopup();
+        const p=next.strikePopup;
+        const newPopup=p&&p.id!==lastPopupId;
+        if(newPopup){
+            lastPopupId=p.id;
+            if(next.serverNow-p.at<3000){
+                displayStrikePopup(next,p);
+                if(previous!==-1){
+                    effect(p.count===3?'strike3':'wrong');
+                    if(next.event==='round_win')setTimeout(()=>effect('round_win'),850);
+                }
+            }
+        }else if(previous!==-1){
             const newAnswers=prior&&prior.round===next.round?next.answers.map((a,i)=>a.revealed&&!prior.answers[i]?.revealed?i:-1).filter(i=>i>=0):[];
             if(newAnswers.length&&['control','round_win'].includes(next.event)){
                 effect(newAnswers.includes(0)?'top':'correct');
                 if(next.event==='round_win')setTimeout(()=>effect('round_win'),470);
-            }else if(next.event==='strike3'){effect('strike3');}
-            else if(next.event==='round_win'&&prior?.phase==='steal'&&next.roundWinner!==prior.playing){effect('steal');setTimeout(()=>effect('round_win'),420);}
+            }else if(next.event==='round_win'&&prior?.phase==='steal'&&next.roundWinner!==prior.playing){effect('steal');setTimeout(()=>effect('round_win'),420);}
             else effect(next.event);
         }
-        if(view==='host')renderHost(next);else if(view==='display')renderDisplay(next);
     }
     tick();
 }
@@ -256,6 +296,7 @@ document.addEventListener('keydown',e=>{
     if(view!=='host'||!state||e.repeat||/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName))return;
     if(/^[1-8]$/.test(e.key)){const i=Number(e.key)-1;const b=app.querySelector('[data-act="answer"][data-index="'+i+'"],[data-act="review_reveal"][data-index="'+i+'"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
     else if(/^[ab]$/i.test(e.key)&&state.phase==='faceoff'&&state.faceTurn===null){const b=app.querySelector('[data-act="manual_buzz"][data-team="'+(e.key.toLowerCase()==='a'?0:1)+'"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
+    else if(e.code==='Space'&&state.timerAvailable){const b=app.querySelector('[data-act="timer"]:not(:disabled)');if(b){e.preventDefault();b.click();}}
     else if(e.key.toLowerCase()==='x'){const b=app.querySelector('[data-act="wrong"]');if(b&&!b.disabled){e.preventDefault();b.click();}}
 });
 document.addEventListener('submit',async e=>{

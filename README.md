@@ -19,7 +19,7 @@ A self-hosted, multi-device survey game for live events. Host controls are priva
 - Fast Money: host chooses two players from the winning team, asks five questions each (20 and 25 seconds), prevents duplicate answers, and reveals results. Combined 200 points wins.
 - Built-in example questions use fictional survey data. The host can replace them with actual survey data in the question editor before beginning.
 - Server-authoritative state, manual face-off selection, automatic persistence, configurable timer durations, undo for host actions, generated browser sound effects, responsive layout.
-- Synchronization uses short polling (no WebSocket service required). Timer expiry is displayed; the host adjudicates strikes and answers. External buzzers are independent hardware; the host records the winner manually.
+- Synchronization uses short polling (no WebSocket service required). Regular round timers are manually started/stopped. Expiry automatically applies a wrong answer; the host adjudicates other answers. External buzzers are independent hardware; the host records the winner manually.
 
 ## Security and deployment
 
@@ -47,4 +47,13 @@ Reload the device after uploading audio. Missing or unreadable audio falls back 
 
 The mobile buzzer screens and public buzzer mutation are disabled. Old buzzer URLs open the audience display instead. Connect your physical buzzer independently; the host selects the first team with the A/B buttons or keyboard shortcuts. No direct USB or serial integration is required.
 
-When a round ends, the host sees all answer texts, while the audience sees only guessed answers. Click an individual hidden answer or **Reveal all remaining** to show additional survey answers. These tiles are marked NOT GUESSED and do not change team scores, bank, strikes, or winner. Undo can reverse the most recent reveal. Next round can be selected even if some answers remain hidden. Existing sessions are supported without a database migration; Fast Money mechanics are unchanged.
+When a round ends, the host sees all answer texts, while the audience sees only guessed answers. Click an individual hidden answer or **Reveal all remaining** to show additional survey answers. These tiles use a grayscale style and do not change team scores, bank, strikes, or winner. Undo can reverse the most recent reveal. Next round can be selected even if some answers remain hidden. Existing sessions are supported without a database migration; Fast Money mechanics are unchanged.
+
+
+## Manual countdown and audience strikes (v1.3)
+
+- After selecting the face-off team, Play/Pass, or recording an answer/strike, the regular countdown waits in READY state. Click Start Time (or Space) when the host is ready. Stop Time (or Space) cancels without a strike and returns to the full configured duration.
+- On expiry, a regular playing team's strike count advances once. Third strike opens the steal turn, which waits for its own Start Time. Face-off expiry gives the other team a chance (no regular-round strike accumulation); steal expiry fails the steal and awards the playing team.
+- The server settles expired deadlines on the next state poll or authenticated host action. A database row lock prevents duplicate strikes from multiple displays. If all screens are offline, settlement happens when a screen reconnects. No background process is required.
+- The audience sees a large X, XX, or XXX popup (with the answering team and TIME'S UP for automatic strikes) for approximately 1.8 seconds. Manual wrong answers use the same overlay. Fast Money countdown and score entry are unchanged.
+- Existing game timers are stopped once during the upgrade to avoid surprise strikes. Existing scores, round data and manual reveal behavior remain unchanged. No database migration is needed.

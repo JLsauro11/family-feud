@@ -94,7 +94,7 @@ function fresh(array $names): array {
     return [
       'names'=>$names,'scores'=>[0,0],'phase'=>'setup','round'=>0,'playing'=>null,'control'=>null,
       'buzz'=>null,'faceFirst'=>null,'faceTurn'=>null,'faceRank'=>null,'strikes'=>0,'revealed'=>[],'reviewRevealed'=>[],
-      'bank'=>0,'roundWinner'=>null,'winner'=>null,'deadline'=>null,'revision'=>0,'event'=>'none',
+      'bank'=>0,'roundWinner'=>null,'winner'=>null,'deadline'=>null,'timerVersion'=>2,'strikePopup'=>null,'revision'=>0,'event'=>'none',
       'rounds'=>$sample['rounds'],'fastQuestions'=>$sample['fast'],
       'fastPicks'=>[array_fill(0,5,null),array_fill(0,5,null)],'fastVisible'=>[false,false],
       'settings'=>['target'=>300,'answerSeconds'=>5,'stealSeconds'=>15,'stealExtra'=>false,'fast1Seconds'=>20,'fast2Seconds'=>25,'fastTarget'=>200]
@@ -103,10 +103,29 @@ function fresh(array $names): array {
 function multiplier(array $s): int { return [1,1,2,3,3][$s['round']]; }
 function question(array $s): array { return $s['rounds'][$s['round']]; }
 function alarm(array &$s,int $seconds): void { $s['deadline']=nowms()+1000*$seconds; }
+function regularTimerAvailable(array $s): bool {
+    return in_array($s['phase'],['play','steal'],true)||($s['phase']==='faceoff'&&$s['faceTurn']!==null);
+}
+function timerSeconds(array $s): int {
+    return $s['phase']==='steal'?$s['settings']['stealSeconds']:$s['settings']['answerSeconds'];
+}
+function readyTimer(array &$s): void { $s['deadline']=null; }
+function normalizeTimer(array &$s): void {
+    if(($s['timerVersion']??0)===2)return;
+    // Legacy sessions had automatic deadlines; never charge a surprise strike on upgrade.
+    if(regularTimerAvailable($s))readyTimer($s);
+    $s['timerVersion']=2;$s['strikePopup']=null;
+}
+function strikePopup(array &$s,int $team,int $count,bool $timeout=false): void {
+    $s['strikePopup']=['id'=>$s['revision']+1,'team'=>$team,'count'=>$count,'reason'=>$timeout?'timeout':'wrong','at'=>nowms()];
+}
+function timerDue(array $s): bool {
+    return ($s['timerVersion']??0)===2&&regularTimerAvailable($s)&&is_int($s['deadline'])&&$s['deadline']<=nowms();
+}
 function startRound(array &$s,int $round): void {
     $s['round']=$round;$s['phase']='faceoff';$s['playing']=null;$s['control']=null;
     $s['buzz']=null;$s['faceFirst']=null;$s['faceTurn']=null;$s['faceRank']=null;
-    $s['strikes']=0;$s['revealed']=[];$s['reviewRevealed']=[];$s['bank']=0;$s['roundWinner']=null;$s['deadline']=null;
+    $s['strikes']=0;$s['revealed']=[];$s['reviewRevealed']=[];$s['bank']=0;$s['roundWinner']=null;$s['deadline']=null;$s['strikePopup']=null;
     $s['event']='round';
 }
 function reveal(array &$s,int $index): void {
@@ -124,23 +143,23 @@ function complete(array &$s,int $team): void {
 function control(array &$s,int $team): void {
     $s['control']=$team;$s['phase']='choose';$s['faceTurn']=null;$s['deadline']=null;$s['event']='control';
 }
-function faceAnswer(array &$s,?int $index): void {
+function faceAnswer(array &$s,?int $index,bool $timeout=false): void {
     insist($s['phase']==='faceoff'&&$s['faceTurn']!==null,'Wait for a buzzer.');
-    $team=$s['faceTurn'];$first=$s['faceFirst'];
+    $team=$s['faceTurn'];$first=$s['faceFirst'];readyTimer($s);
     if($s['round']===4){
         if($index===0){reveal($s,0);complete($s,$team);return;}
-        $s['event']='wrong';
-        if($team===$first){$s['faceTurn']=1-$team;alarm($s,$s['settings']['answerSeconds']);}
+        $s['event']='wrong';strikePopup($s,$team,1,$timeout);
+        if($team===$first){$s['faceTurn']=1-$team;readyTimer($s);}
         else{$s['buzz']=null;$s['faceTurn']=null;$s['faceFirst']=null;$s['deadline']=null;}
         return;
     }
     if($index!==null){
         insist(!in_array($index,$s['revealed'],true),'Answer already revealed.');
         reveal($s,$index);
-    } else $s['event']='wrong';
+    } else { $s['event']='wrong';strikePopup($s,$team,1,$timeout); }
     if($index===0){control($s,$team);return;}
     if($team===$first){
-        $s['faceRank']=$index;$s['faceTurn']=1-$team;alarm($s,$s['settings']['answerSeconds']);return;
+        $s['faceRank']=$index;$s['faceTurn']=1-$team;readyTimer($s);return;
     }
     $rank=$s['faceRank'];
     if($index===null&&$rank===null){$s['buzz']=null;$s['faceFirst']=null;$s['faceTurn']=null;$s['deadline']=null;return;}
@@ -149,7 +168,7 @@ function faceAnswer(array &$s,?int $index): void {
 function buzzer(array &$s,int $team): void {
     insist($s['phase']==='faceoff'&&$s['buzz']===null&&$s['faceTurn']===null,'Buzzer locked.');
     $s['buzz']=$team;$s['faceFirst']=$team;$s['faceTurn']=$team;$s['faceRank']=null;
-    alarm($s,$s['settings']['answerSeconds']);$s['event']='buzz';
+    readyTimer($s);$s['event']='buzz';
 }
 function fastScore(array $s,int $p): int {
     $sum=0;foreach($s['fastPicks'][$p] as $i=>$pick) if($pick!==null) $sum+=$s['fastQuestions'][$i]['answers'][$pick]['points'];
@@ -183,22 +202,23 @@ function hostAction(array &$s,string $action,array $b): void {
         insist($phase==='play','Answers not accepted now.');
         reveal($s,$i);
         if(count($s['revealed'])===count(question($s)['answers'])) complete($s,$s['playing']);
-        else alarm($s,$s['settings']['answerSeconds']);
+        else readyTimer($s);
         break;
       case 'wrong':
-        if($phase==='faceoff'){faceAnswer($s,null);break;}
-        if($phase==='steal'){complete($s,$s['playing']);break;}
+        $timeout=($b['timeout']??false)===true;
+        if($phase==='faceoff'){faceAnswer($s,null,$timeout);break;}
+        if($phase==='steal'){strikePopup($s,1-$s['playing'],1,$timeout);complete($s,$s['playing']);break;}
         insist($phase==='play','No active team turn.');
-        $s['strikes']++;$s['event']='wrong';
-        if($s['strikes']===3){$s['phase']='steal';alarm($s,$s['settings']['stealSeconds']);$s['event']='strike3';}
-        else alarm($s,$s['settings']['answerSeconds']);
+        $s['strikes']++;$s['event']='wrong';strikePopup($s,$s['playing'],$s['strikes'],$timeout);
+        if($s['strikes']===3){$s['phase']='steal';readyTimer($s);$s['event']='strike3';}
+        else readyTimer($s);
         break;
       case 'choose':
         insist($phase==='choose','No play/pass decision pending.');
         insist(in_array($b['choice']??null,['play','pass'],true),'Invalid choice.');
         $s['playing']=$b['choice']==='play'?$s['control']:1-$s['control'];$s['phase']='play';$s['event']='play';
         if(count($s['revealed'])===count(question($s)['answers']))complete($s,$s['playing']);
-        else alarm($s,$s['settings']['answerSeconds']);break;
+        else readyTimer($s);break;
       case 'review_reveal':
       case 'review_all':
         insist($phase==='round_end','Remaining answers can only be revealed after the round ends.');
@@ -219,10 +239,14 @@ function hostAction(array &$s,string $action,array $b): void {
         if($s['winner']!==null){$s['phase']='fast_ready1';$s['deadline']=null;$s['event']='winner';}
         else startRound($s,$s['round']+1);break;
       case 'timer':
-        insist(in_array($phase,['faceoff','play','steal','fast1','fast2'],true),'Timer not available.');
-        if($phase==='faceoff')insist($s['faceTurn']!==null,'No active face-off player.');
-        if(in_array($phase,['fast1','fast2'],true))insist($s['deadline']!==null&&$s['deadline']>nowms(),'Fast Money timer has expired; finish the player.');
-        $s['deadline']=($b['stop']??false)?null:nowms()+1000*match($phase){'steal'=>$s['settings']['stealSeconds'],'fast1'=>$s['settings']['fast1Seconds'],'fast2'=>$s['settings']['fast2Seconds'],default=>$s['settings']['answerSeconds']};
+        insist(regularTimerAvailable($s),'Select the answering team first.');
+        if(($b['stop']??false)===true){
+            insist($s['deadline']!==null,'Timer is already stopped.');
+            readyTimer($s);
+        }else{
+            insist($s['deadline']===null,'Timer is already running.');
+            alarm($s,timerSeconds($s));
+        }
         $s['event']='none';break;
       case 'fast_start':
         insist(in_array($phase,['fast_ready1','fast_ready2'],true),'Fast Money not ready.');
@@ -244,11 +268,25 @@ function hostAction(array &$s,string $action,array $b): void {
       default:throw new DomainException('Unknown action.');
     }
 }
+function expireTimer(array &$s): bool {
+    if(!timerDue($s))return false;
+    $old=$s;unset($old['undo']);
+    // The exact same rule as a manual wrong answer; readyTimer prevents repeat expiry.
+    hostAction($s,'wrong',['timeout'=>true]);
+    $s['undo']=$old;$s['revision']++;
+    return true;
+}
+function storeState(PDO $pdo,string $code,array $s): void {
+    $stmt=$pdo->prepare('UPDATE feud_games SET state=? WHERE code=?');
+    $stmt->execute([json_encode($s,JSON_THROW_ON_ERROR),$code]);
+}
 function publicView(array $s,bool $host): array {
+    normalizeTimer($s);
     translateLegacySamples($s);
     $q=question($s);$review=$s['reviewRevealed']??[];
     $out=$s;unset($out['undo'],$out['tokens'],$out['rounds'],$out['fastQuestions'],$out['fastPicks']);
     $out['question']=$q['question'];$out['multiplier']=multiplier($s);
+    $out['timerAvailable']=regularTimerAvailable($s);$out['timerSeconds']=timerSeconds($s);
     $out['answers']=array_map(function($a,$i)use($s,$host,$review){
         $guessed=in_array($i,$s['revealed'],true);
         $reviewed=in_array($i,$review,true);
@@ -324,7 +362,21 @@ try {
         if(!$raw)fail('Game not found.',404);
         $requestedHost=($_GET['view']??'')==='host';
         if($requestedHost&&!$host)fail('Host login required. Recover from the lobby.',403);
-        send(publicView(json_decode($raw,true,64,JSON_THROW_ON_ERROR),$requestedHost&&$host));
+        $s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+        // Ordinary polling is read-only. Only upgrade or a due deadline requires a row lock.
+        if(($s['timerVersion']??0)!==2||timerDue($s)){
+            $pdo->beginTransaction();
+            $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=? FOR UPDATE');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
+            if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
+            $s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+            $legacy=($s['timerVersion']??0)!==2;
+            normalizeTimer($s);
+            if($legacy)$s['revision']++;
+            $expired=expireTimer($s);
+            if($legacy||$expired)storeState($pdo,$code,$s);
+            $pdo->commit();
+        }
+        send(publicView($s,$requestedHost&&$host));
     }
     if($action==='buzz')fail('Mobile buzzers are disabled. Use the external buzzer and host controls.',410);
     if(!$host)fail('Host login required.',403);
@@ -333,15 +385,24 @@ try {
     if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
     $s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
     translateLegacySamples($s);
+    normalizeTimer($s);
+    // Settle an expired timer before accepting a late answer or a second manual strike.
+    // The row is locked, so competing screens cannot record the same expiry twice.
+    if(expireTimer($s)){
+        storeState($pdo,$code,$s);$pdo->commit();
+        fail('Time is up. The automatic strike has already been recorded.',409);
+    }
     // All game-changing actions require the authenticated host session.
     insist(($b['revision']??null)===$s['revision'],'Game changed. Refresh and try again.');
     if($action==='undo'){
-        insist(isset($s['undo']),'Nothing to undo.');$revision=$s['revision'];$s=$s['undo'];$s['revision']=$revision;$s['deadline']=null;$s['event']='undo';
+        insist(isset($s['undo']),'Nothing to undo.');$revision=$s['revision'];$s=$s['undo'];normalizeTimer($s);$s['revision']=$revision;$s['deadline']=null;$s['strikePopup']=null;$s['event']='undo';
     }else{
-        $old=$s;unset($old['undo']);hostAction($s,$action,$b);$s['undo']=$old;
+        // Timer controls do not replace the last gameplay undo point.
+        if($action==='timer')hostAction($s,$action,$b);
+        else{$old=$s;unset($old['undo']);hostAction($s,$action,$b);$s['undo']=$old;}
     }
     $s['revision']++;
-    $stmt=$pdo->prepare('UPDATE feud_games SET state=? WHERE code=?');$stmt->execute([json_encode($s,JSON_THROW_ON_ERROR),$code]);$pdo->commit();
+    storeState($pdo,$code,$s);$pdo->commit();
     send(publicView($s,true));
 } catch(DomainException $e){
     if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();fail($e->getMessage(),409);

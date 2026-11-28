@@ -138,3 +138,23 @@ body.display .answer.revealed .answer-text{animation:reveal .25s ease-out}
 .review-status{border-left:3px solid #b7b7bf}
 body.display .answer.reviewed .answer-text{animation:reveal .25s ease-out}
 @media(prefers-reduced-motion:reduce){body.display .answer.reviewed .answer-text{animation:none}}
+
+
+/* Host-controlled timer and large, nonblocking audience strike overlay. */
+.timer-wrap{display:flex;align-items:center;gap:.5rem;justify-content:flex-end}
+.timer-state{font-size:.66rem;letter-spacing:.1em;font-weight:800;color:var(--muted)}
+.timer.running{color:#fff;border-color:#e43a4a;box-shadow:inset 0 0 0 1px #e43a4a33}
+.timer-panel{padding:.8rem;border:1px solid #45454a;border-radius:12px;background:#101012}
+.timer-panel .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.timer-panel .host-tips{margin:.65rem 0 0}
+.timer-panel .actions button{min-width:0}
+.strike-popup[hidden]{display:none!important}
+.strike-popup{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;pointer-events:none;background:#0009;padding:clamp(.7rem,3vw,2.5rem)}
+.strike-popup-card{width:min(100%,850px);text-align:center;border:2px solid #ed3348;border-radius:22px;padding:clamp(1rem,4vw,3rem);background:linear-gradient(155deg,#300b12,#0b090a 65%);box-shadow:0 18px 80px #000b,inset 0 0 45px #d519302a}
+.strike-popup-team{font-weight:900;color:#eee;font-size:clamp(1rem,3vw,2.2rem);letter-spacing:.06em;text-transform:uppercase;overflow-wrap:anywhere}
+.strike-popup-marks{color:#ff3046;text-shadow:0 0 22px #ff30465e,0 5px 0 #8c1020;font-size:clamp(3.8rem,13vw,11rem);font-weight:1000;line-height:1.12;letter-spacing:-.10em;white-space:nowrap;margin:.3rem 0}
+.strike-popup-message{font-size:clamp(.85rem,2vw,1.55rem);font-weight:850;letter-spacing:.15em;color:#fff}
+.strike-popup.show .strike-popup-card{animation:strike-pop .23s cubic-bezier(.2,.8,.3,1)}
+@keyframes strike-pop{0%{opacity:.1;transform:scale(.78)}70%{opacity:1;transform:scale(1.035)}100%{opacity:1;transform:scale(1)}}
+@media(max-width:400px){.strike-popup-marks{font-size:clamp(3rem,15vw,5rem)}.timer-state{font-size:.58rem}}
+@media(prefers-reduced-motion:reduce){.strike-popup.show .strike-popup-card{animation:none}}
