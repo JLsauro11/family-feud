@@ -1,0 +1,293 @@
+<?php
+declare(strict_types=1);
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, private');
+header('X-Content-Type-Options: nosniff');
+ini_set('display_errors','0');
+session_set_cookie_params(['httponly'=>true,'secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off','samesite'=>'Strict','path'=>'/']);
+session_start();
+function fail(string $msg,int $status=400): never { http_response_code($status); echo json_encode(['error'=>$msg],JSON_UNESCAPED_UNICODE); exit; }
+function send(array $data): never { echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE); exit; }
+function nowms(): int { return (int)floor(microtime(true)*1000); }
+function insist(bool $test,string $msg): void { if(!$test) throw new DomainException($msg); }
+function intRange(mixed $v,int $min,int $max,string $label): int {
+    insist(is_int($v) && $v >= $min && $v <= $max,$label.' must be an integer from '.$min.' to '.$max);
+    return $v;
+}
+function cleanText(mixed $v,int $max): string {
+    insist(is_string($v),'Text required.');
+    $v=trim($v); insist($v!=='' && strlen($v)<=$max,'Text is empty or too long.');
+    return $v;
+}
+function validateQuestions(mixed $qs,int $count,bool $fast=false): array {
+    insist(is_array($qs)&&array_is_list($qs)&&count($qs)===$count,"Exactly $count questions required.");
+    $out=[];
+    foreach($qs as $q){
+        insist(is_array($q)&&isset($q['question'],$q['answers'])&&is_array($q['answers'])&&array_is_list($q['answers']),'Invalid question.');
+        $a=$q['answers']; insist(count($a)>=($fast?2:3)&&count($a)<=8,'Each question needs 2–8 Fast Money answers or 3–8 regular answers.');
+        $answers=[];$total=0;$seen=[];
+        foreach($a as $item){
+            insist(is_array($item)&&isset($item['text'],$item['points']),'Invalid answer.');
+            $t=cleanText($item['text'],180);$p=intRange($item['points'],1,100,'Points');
+            $key=strtolower($t);insist(!isset($seen[$key]),'Duplicate answer.');$seen[$key]=true;$total+=$p;
+            $answers[]=['text'=>$t,'points'=>$p];
+        }
+        insist($total<=100,'Survey points must not exceed 100 per question.');
+        usort($answers,fn($x,$y)=>$y['points']<=>$x['points']);
+        $out[]=['question'=>cleanText($q['question'],400),'answers'=>$answers];
+    }
+    return $out;
+}
+function samples(): array {
+    $make=fn($q,$a)=>['question'=>$q,'answers'=>array_map(fn($t,$p)=>['text'=>$t,'points'=>$p],array_keys($a),array_values($a))];
+    return [
+      'rounds'=>[
+        $make('Name something people do right after waking up.',['Brush teeth'=>35,'Check phone'=>25,'Take a bath'=>15,'Drink coffee'=>12,'Eat breakfast'=>8,'Make the bed'=>5]),
+        $make('Name something people bring to a Christmas party.',['Food'=>32,'Gifts'=>26,'Drinks'=>20,'Camera / phone'=>12,'Games'=>7,'Decorations'=>3]),
+        $make('Name a reason someone is late for work.',['Traffic'=>40,'Overslept'=>30,'Vehicle trouble'=>13,'Bad weather'=>9,'Forgot something'=>8]),
+        $make('Name something you see at a Filipino fiesta.',['Lechon'=>34,'Food stalls'=>24,'Music'=>19,'Games'=>13,'Decorations'=>10]),
+        $make('Name a popular breakfast drink.',['Coffee'=>55,'Milk'=>22,'Juice'=>15,'Tea'=>8])
+      ],
+      'fast'=>[
+        $make('Name a fruit.',['Mango'=>38,'Banana'=>25,'Apple'=>20,'Orange'=>12,'Pineapple'=>5]),
+        $make('Name a common pet.',['Dog'=>42,'Cat'=>30,'Fish'=>15,'Bird'=>10,'Rabbit'=>3]),
+        $make('Name a hot drink.',['Coffee'=>40,'Tea'=>30,'Hot chocolate'=>20,'Milk'=>10]),
+        $make('Name a school subject.',['Math'=>35,'English'=>25,'Science'=>20,'History'=>12,'PE'=>8]),
+        $make('Name a way to travel to work.',['Motorcycle'=>34,'Car'=>28,'Jeepney'=>22,'Bus'=>12,'Walk'=>4])
+      ]
+    ];
+}
+function fresh(array $names): array {
+    $sample=samples();
+    return [
+      'names'=>$names,'scores'=>[0,0],'phase'=>'setup','round'=>0,'playing'=>null,'control'=>null,
+      'buzz'=>null,'faceFirst'=>null,'faceTurn'=>null,'faceRank'=>null,'strikes'=>0,'revealed'=>[],
+      'bank'=>0,'roundWinner'=>null,'winner'=>null,'deadline'=>null,'revision'=>0,'event'=>'none',
+      'rounds'=>$sample['rounds'],'fastQuestions'=>$sample['fast'],
+      'fastPicks'=>[array_fill(0,5,null),array_fill(0,5,null)],'fastVisible'=>[false,false],
+      'settings'=>['target'=>300,'answerSeconds'=>5,'stealSeconds'=>15,'stealExtra'=>false,'fast1Seconds'=>20,'fast2Seconds'=>25,'fastTarget'=>200],
+      'tokens'=>[bin2hex(random_bytes(16)),bin2hex(random_bytes(16))]
+    ];
+}
+function multiplier(array $s): int { return [1,1,2,3,3][$s['round']]; }
+function question(array $s): array { return $s['rounds'][$s['round']]; }
+function alarm(array &$s,int $seconds): void { $s['deadline']=nowms()+1000*$seconds; }
+function startRound(array &$s,int $round): void {
+    $s['round']=$round;$s['phase']='faceoff';$s['playing']=null;$s['control']=null;
+    $s['buzz']=null;$s['faceFirst']=null;$s['faceTurn']=null;$s['faceRank']=null;
+    $s['strikes']=0;$s['revealed']=[];$s['bank']=0;$s['roundWinner']=null;$s['deadline']=null;
+    $s['event']='round';
+}
+function reveal(array &$s,int $index): void {
+    insist(isset(question($s)['answers'][$index]),'Invalid answer.');
+    insist(!in_array($index,$s['revealed'],true),'Answer already revealed.');
+    $s['revealed'][]=$index;
+    $s['bank']+=question($s)['answers'][$index]['points']*multiplier($s);
+    $s['event']=$index===0?'top':'correct';
+}
+function complete(array &$s,int $team): void {
+    $s['scores'][$team]+=$s['bank'];$s['roundWinner']=$team;$s['deadline']=null;
+    $s['phase']='round_end';$s['event']='round_win';
+    if($s['round']===4||$s['scores'][$team]>=$s['settings']['target']) $s['winner']=$team;
+}
+function control(array &$s,int $team): void {
+    $s['control']=$team;$s['phase']='choose';$s['faceTurn']=null;$s['deadline']=null;$s['event']='control';
+}
+function faceAnswer(array &$s,?int $index): void {
+    insist($s['phase']==='faceoff'&&$s['faceTurn']!==null,'Wait for a buzzer.');
+    $team=$s['faceTurn'];$first=$s['faceFirst'];
+    if($s['round']===4){
+        if($index===0){reveal($s,0);complete($s,$team);return;}
+        $s['event']='wrong';
+        if($team===$first){$s['faceTurn']=1-$team;alarm($s,$s['settings']['answerSeconds']);}
+        else{$s['buzz']=null;$s['faceTurn']=null;$s['faceFirst']=null;$s['deadline']=null;}
+        return;
+    }
+    if($index!==null){
+        insist(!in_array($index,$s['revealed'],true),'Answer already revealed.');
+        reveal($s,$index);
+    } else $s['event']='wrong';
+    if($index===0){control($s,$team);return;}
+    if($team===$first){
+        $s['faceRank']=$index;$s['faceTurn']=1-$team;alarm($s,$s['settings']['answerSeconds']);return;
+    }
+    $rank=$s['faceRank'];
+    if($index===null&&$rank===null){$s['buzz']=null;$s['faceFirst']=null;$s['faceTurn']=null;$s['deadline']=null;return;}
+    control($s,($index!==null&&($rank===null||question($s)['answers'][$index]['points']>question($s)['answers'][$rank]['points']))?$team:$first);
+}
+function buzzer(array &$s,int $team): void {
+    insist($s['phase']==='faceoff'&&$s['buzz']===null&&$s['faceTurn']===null,'Buzzer locked.');
+    $s['buzz']=$team;$s['faceFirst']=$team;$s['faceTurn']=$team;$s['faceRank']=null;
+    alarm($s,$s['settings']['answerSeconds']);$s['event']='buzz';
+}
+function fastScore(array $s,int $p): int {
+    $sum=0;foreach($s['fastPicks'][$p] as $i=>$pick) if($pick!==null) $sum+=$s['fastQuestions'][$i]['answers'][$pick]['points'];
+    return $sum;
+}
+function hostAction(array &$s,string $action,array $b): void {
+    $phase=$s['phase'];
+    switch($action){
+      case 'configure':
+        insist($phase==='setup','Configuration is locked after game start.');
+        $names=$b['names']??null;insist(is_array($names)&&count($names)===2,'Two teams required.');
+        $s['names']=[cleanText($names[0]??null,80),cleanText($names[1]??null,80)];
+        $s['rounds']=validateQuestions($b['rounds']??null,5);
+        $s['fastQuestions']=validateQuestions($b['fastQuestions']??null,5,true);
+        $cfg=$b['settings']??[];insist(is_array($cfg),'Invalid settings.');
+        foreach(['target'=>[100,500],'answerSeconds'=>[3,60],'stealSeconds'=>[5,60],'fast1Seconds'=>[10,120],'fast2Seconds'=>[10,120],'fastTarget'=>[50,400]] as $key=>$range)
+            $s['settings'][$key]=intRange($cfg[$key]??null,$range[0],$range[1],$key);
+        $s['settings']['stealExtra']=($cfg['stealExtra']??false)===true;$s['event']='none';break;
+      case 'start':
+        insist($phase==='setup','Game already started.');startRound($s,0);break;
+      case 'manual_buzz':
+        buzzer($s,intRange($b['team']??null,0,1,'Team'));break;
+      case 'answer':
+        $i=intRange($b['index']??null,0,count(question($s)['answers'])-1,'Answer');
+        if($phase==='faceoff'){faceAnswer($s,$i);break;}
+        if($phase==='steal'){
+            insist(!in_array($i,$s['revealed'],true),'Answer already revealed.');
+            if($s['settings']['stealExtra']) reveal($s,$i);else $s['revealed'][]=$i;
+            complete($s,1-$s['playing']);break;
+        }
+        insist($phase==='play','Answers not accepted now.');
+        reveal($s,$i);
+        if(count($s['revealed'])===count(question($s)['answers'])) complete($s,$s['playing']);
+        else alarm($s,$s['settings']['answerSeconds']);
+        break;
+      case 'wrong':
+        if($phase==='faceoff'){faceAnswer($s,null);break;}
+        if($phase==='steal'){complete($s,$s['playing']);break;}
+        insist($phase==='play','No active team turn.');
+        $s['strikes']++;$s['event']='wrong';
+        if($s['strikes']===3){$s['phase']='steal';alarm($s,$s['settings']['stealSeconds']);$s['event']='strike3';}
+        else alarm($s,$s['settings']['answerSeconds']);
+        break;
+      case 'choose':
+        insist($phase==='choose','No play/pass decision pending.');
+        insist(in_array($b['choice']??null,['play','pass'],true),'Invalid choice.');
+        $s['playing']=$b['choice']==='play'?$s['control']:1-$s['control'];$s['phase']='play';$s['event']='play';
+        if(count($s['revealed'])===count(question($s)['answers']))complete($s,$s['playing']);
+        else alarm($s,$s['settings']['answerSeconds']);break;
+      case 'next':
+        insist($phase==='round_end','Finish the current round first.');
+        if($s['winner']!==null){$s['phase']='fast_ready1';$s['deadline']=null;$s['event']='winner';}
+        else startRound($s,$s['round']+1);break;
+      case 'timer':
+        insist(in_array($phase,['faceoff','play','steal','fast1','fast2'],true),'Timer not available.');
+        if($phase==='faceoff')insist($s['faceTurn']!==null,'No active face-off player.');
+        if(in_array($phase,['fast1','fast2'],true))insist($s['deadline']!==null&&$s['deadline']>nowms(),'Fast Money timer has expired; finish the player.');
+        $s['deadline']=($b['stop']??false)?null:nowms()+1000*match($phase){'steal'=>$s['settings']['stealSeconds'],'fast1'=>$s['settings']['fast1Seconds'],'fast2'=>$s['settings']['fast2Seconds'],default=>$s['settings']['answerSeconds']};
+        $s['event']='none';break;
+      case 'fast_start':
+        insist(in_array($phase,['fast_ready1','fast_ready2'],true),'Fast Money not ready.');
+        $p=$phase==='fast_ready1'?0:1;$s['phase']=$p===0?'fast1':'fast2';
+        alarm($s,$s['settings'][$p===0?'fast1Seconds':'fast2Seconds']);$s['event']='fast_start';break;
+      case 'fast_pick':
+        insist(in_array($phase,['fast1','fast2'],true),'Start the player first.');
+        $p=$phase==='fast1'?0:1;$q=intRange($b['q']??null,0,4,'Question');
+        $pick=$b['pick']??null;
+        if($pick!==null){
+            $pick=intRange($pick,0,count($s['fastQuestions'][$q]['answers'])-1,'Answer');
+            insist($p===0||$pick!==$s['fastPicks'][0][$q],'Duplicate of Player 1. Ask for another answer.');
+        }
+        $s['fastPicks'][$p][$q]=$pick;$s['event']='none';break;
+      case 'fast_finish':
+        insist(in_array($phase,['fast1','fast2'],true),'Start the player first.');
+        $p=$phase==='fast1'?0:1;$s['fastVisible'][$p]=true;$s['deadline']=null;
+        $s['phase']=$p===0?'fast_ready2':'complete';$s['event']=$p===0?'fast_result':(fastScore($s,0)+fastScore($s,1)>=$s['settings']['fastTarget']?'jackpot':'fast_result');break;
+      default:throw new DomainException('Unknown action.');
+    }
+}
+function publicView(array $s,bool $host): array {
+    $q=question($s);$ended=in_array($s['phase'],['round_end','fast_ready1','fast1','fast_ready2','fast2','complete'],true);
+    $out=$s;unset($out['undo'],$out['tokens'],$out['rounds'],$out['fastQuestions'],$out['fastPicks']);
+    $out['question']=$q['question'];$out['multiplier']=multiplier($s);
+    $out['answers']=array_map(function($a,$i)use($s,$host,$ended){
+        $shown=in_array($i,$s['revealed'],true);
+        return ['text'=>$host||$shown||$ended?$a['text']:null,'points'=>$host||$shown||$ended?$a['points']:null,'revealed'=>$shown,'shown'=>$shown||$ended];
+    },$q['answers'],array_keys($q['answers']));
+    $out['fastRows']=[];
+    foreach($s['fastQuestions'] as $i=>$fq){
+        $row=['question'=>$fq['question'],'players'=>[]];
+        foreach([0,1] as $p){
+            $pick=$s['fastPicks'][$p][$i];$visible=$host||$s['fastVisible'][$p];
+            $row['players'][]=['text'=>$visible&&$pick!==null?$fq['answers'][$pick]['text']:null,'points'=>$visible&&$pick!==null?$fq['answers'][$pick]['points']:0,'visible'=>$visible];
+        }
+        $out['fastRows'][]=$row;
+    }
+    $out['fastScores']=array_map(fn($p)=>($host||$s['fastVisible'][$p])?fastScore($s,$p):0,[0,1]);
+    $out['serverNow']=nowms();
+    if($host){$out['rounds']=$s['rounds'];$out['fastQuestions']=$s['fastQuestions'];$out['fastPicks']=$s['fastPicks'];$out['tokens']=$s['tokens'];$out['canUndo']=isset($s['undo']);}
+    return $out;
+}
+try {
+    $configFile=__DIR__.'/config.local.php';
+    if(!is_file($configFile)) fail('Server setup required. See README.md.',503);
+    $cfg=require $configFile;
+    if(!isset($cfg['dsn'],$cfg['user'],$cfg['password'],$cfg['admin_password'])||strlen($cfg['admin_password'])<16||$cfg['admin_password']==='REPLACE_WITH_A_LONG_RANDOM_PASSWORD') fail('Configure database and a unique admin password (16+ characters).',503);
+    $pdo=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
+    $method=$_SERVER['REQUEST_METHOD'];$b=[];
+    if($method==='POST'){
+        if(!str_starts_with(strtolower($_SERVER['CONTENT_TYPE']??''),'application/json'))fail('JSON required.',415);
+        $raw=file_get_contents('php://input',false,null,0,262145);
+        if(strlen($raw)>262144)fail('Request too large.',413);
+        $b=json_decode($raw,true,64,JSON_THROW_ON_ERROR);if(!is_array($b))fail('Invalid request.');
+    } elseif($method!=='GET')fail('Method not allowed.',405);
+    $action=$method==='GET'?'state':($b['action']??'');
+    $code=strtoupper((string)($b['code']??$_GET['code']??''));
+    if(in_array($action,['create','recover'],true)){
+        if($method!=='POST')fail('POST required.',405);
+        $pass=$b['password']??null;
+        if(!is_string($pass)||!hash_equals($cfg['admin_password'],$pass)){
+            session_write_close();usleep(400000);fail('Incorrect admin password.',403);
+        }
+        if($action==='create'){
+            $names=$b['names']??['Team A','Team B'];
+            insist(is_array($names)&&count($names)===2,'Two team names required.');
+            $s=fresh([cleanText($names[0]??null,80),cleanText($names[1]??null,80)]);
+            $code=strtoupper(bin2hex(random_bytes(5)));
+            $stmt=$pdo->prepare('INSERT INTO feud_games(code,state) VALUES (?,?)');$stmt->execute([$code,json_encode($s,JSON_THROW_ON_ERROR)]);
+        }else{
+            insist(preg_match('/^[A-F0-9]{10}$/D',$code)===1,'Invalid game code.');
+            $stmt=$pdo->prepare('SELECT code FROM feud_games WHERE code=?');$stmt->execute([$code]);if(!$stmt->fetchColumn())fail('Game not found.',404);
+        }
+        session_regenerate_id(true);$_SESSION['host'][$code]=true;session_write_close();send(['code'=>$code]);
+    }
+    if(!preg_match('/^[A-F0-9]{10}$/D',$code))fail('Invalid game code.');
+    $host=!empty($_SESSION['host'][$code]);session_write_close();
+    if($method==='GET'){
+        $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=?');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
+        if(!$raw)fail('Game not found.',404);
+        $requestedHost=($_GET['view']??'')==='host';
+        if($requestedHost&&!$host)fail('Host login required. Recover from the lobby.',403);
+        send(publicView(json_decode($raw,true,64,JSON_THROW_ON_ERROR),$requestedHost&&$host));
+    }
+    if($action!=='buzz'&&!$host)fail('Host login required.',403);
+    $pdo->beginTransaction();
+    $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=? FOR UPDATE');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
+    if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
+    $s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+    if($action==='buzz'){
+        $team=intRange($b['team']??null,0,1,'Team');
+        insist(is_string($b['token']??null)&&hash_equals($s['tokens'][$team],$b['token']),'Invalid team link.');
+        // A buzzer from an older round/re-arm must not claim the next opportunity.
+        insist(($b['revision']??null)===$s['revision'],'Buzzer changed. Try again.');
+        buzzer($s,$team);unset($s['undo']);
+    } else {
+        insist(($b['revision']??null)===$s['revision'],'Game changed. Refresh and try again.');
+        if($action==='undo'){
+            insist(isset($s['undo']),'Nothing to undo.');$revision=$s['revision'];$s=$s['undo'];$s['revision']=$revision;$s['deadline']=null;$s['event']='undo';
+        }else{
+            $old=$s;unset($old['undo']);hostAction($s,$action,$b);$s['undo']=$old;
+        }
+    }
+    $s['revision']++;
+    $stmt=$pdo->prepare('UPDATE feud_games SET state=? WHERE code=?');$stmt->execute([json_encode($s,JSON_THROW_ON_ERROR),$code]);$pdo->commit();
+    send(publicView($s,$action!=='buzz'&&$host));
+} catch(DomainException $e){
+    if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();fail($e->getMessage(),409);
+} catch(JsonException $e){
+    if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();fail('Invalid JSON.',400);
+} catch(Throwable $e){
+    if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();error_log('Family Feud: '.$e->getMessage());fail('Server or database error. Check installation and PHP logs.',500);
+}
