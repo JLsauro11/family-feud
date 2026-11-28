@@ -116,14 +116,14 @@ function phaseText(s){
 function timerMarkup(){return '<div class="timer-wrap"><span class="timer-state" id="timer-state"></span><span class="timer" id="timer" aria-label="Remaining time">—</span></div>';}
 function score(s){
     const active=s.phase==='faceoff'?s.faceTurn:s.phase==='choose'?s.control:s.phase==='steal'?1-s.playing:s.phase==='play'?s.playing:s.roundWinner;
-    return '<div class="scoreboard">'+[0,1].map((i)=>'<div class="score team'+i+(active===i?' active':'')+'"><div class="team-name">'+esc(s.names[i])+'</div><div class="number">'+s.scores[i]+'</div><small>TOTAL POINTS</small></div>').join('<div class="bank"><small>ROUND BANK</small><div class="number">'+s.bank+'</div><small>×'+s.multiplier+'</small></div>')+'</div>';
+    return '<div class="scoreboard show-scores">'+[0,1].map((i)=>'<div class="score team'+i+(active===i?' active':'')+'" data-score-team="'+i+'"><div class="team-heading"><span class="team-letter">'+(i===0?'A':'B')+'</span><span class="team-name">'+esc(s.names[i])+'</span>'+(active===i?'<span class="team-indicator" aria-label="Active team"></span>':'')+'</div><div class="number">'+s.scores[i]+'</div><small>TOTAL POINTS</small></div>').join('<div class="bank"><small>ROUND BANK</small><div class="number">'+s.bank+'</div><small class="multiplier-badge">×'+s.multiplier+'</small></div>')+'</div>';
 }
 function roundLabel(s){return s.round===4?'SUDDEN DEATH':'ROUND '+(s.round+1)+' · '+['SINGLE','SINGLE','DOUBLE','TRIPLE'][s.round];}
 function answerBoard(s,host=false){
     const visible=host||s.phase!=='setup';
     const answers=s.answers.map((a,i)=>{
         const shown=host||a.shown;
-        const text=shown?esc(a.text):'•••••';
+        const text=shown?esc(a.text):'<span class="mystery-lights" aria-label="Hidden answer"><i></i><i></i><i></i><i></i><i></i></span>';
         const note=host&&s.phase==='round_end'&&!a.shown?'<small class="review-note">CLICK TO REVEAL</small>':'';
         const inner='<span class="rank">'+(i+1)+'</span><span class="answer-text">'+text+note+'</span><span class="points">'+(shown?a.points:'—')+'</span>';
         const cls='answer '+(host?'host-answer ':'')+(a.revealed?'revealed':a.reviewed?'reviewed unearned':'hidden');
@@ -132,9 +132,12 @@ function answerBoard(s,host=false){
             const valid=review||((s.phase==='play'||s.phase==='steal'||(s.phase==='faceoff'&&s.faceTurn!==null))&&!a.revealed);
             return '<button type="button" class="'+cls+(review?' review-pending':'')+'" data-act="'+(review?'review_reveal':'answer')+'" data-index="'+i+'" '+(valid?'':'disabled')+'>'+inner+'</button>';
         }
-        return '<div class="'+cls+'">'+inner+'</div>';
+        return '<div class="'+cls+'" data-answer-index="'+i+'">'+inner+'</div>';
     }).join('');
-    return '<section class="card"><div class="roundbar"><span class="tag">'+esc(roundLabel(s))+'</span>'+timerMarkup()+'</div><div class="question">'+(visible?esc(s.question):'Get ready to play!')+'</div><div class="'+(host?'host-answers':'answers rows-'+Math.ceil(s.answers.length/2))+'">'+(visible?answers:'')+'</div><div class="strikes" aria-label="'+s.strikes+' strikes">'+[0,1,2].map(i=>'<span class="strike '+(i<s.strikes?'on':'')+'">✕</span>').join('')+'</div><div class="status-line">'+esc(phaseText(s))+'</div></section>';
+    const found=s.answers.filter(a=>a.revealed).length;
+    const progress=visible?'<span class="answer-progress">'+found+' / '+s.answers.length+' FOUND</span>':'';
+    const ended=!host&&s.phase==='round_end';
+    return '<section class="card quiz-stage'+(s.phase==='setup'?' waiting-stage':'')+'"><div class="roundbar stage-toolbar"><div class="round-info"><span class="tag">'+esc(roundLabel(s))+'</span>'+progress+'</div>'+timerMarkup()+'</div><div class="stage-question"><div class="question-label">'+(s.phase==='setup'?'RS8 PRESENTS':'SURVEY SAYS...')+'</div><div class="question">'+(visible?esc(s.question):'Get ready to play!')+'</div></div><div class="'+(host?'host-answers':'answers rows-'+Math.ceil(s.answers.length/2))+'">'+(visible?answers:'')+'</div><div class="stage-footer"><div class="strikes" aria-label="'+s.strikes+' strikes">'+[0,1,2].map(i=>'<span class="strike '+(i<s.strikes?'on':'')+'">✕</span>').join('')+'</div>'+(!ended?'<div class="status-line">'+esc(phaseText(s))+'</div>':'')+'</div></section>';
 }
 function fastBoard(s,host=false){
     const sum=s.fastScores[0]+s.fastScores[1],target=s.settings.fastTarget;
@@ -142,7 +145,7 @@ function fastBoard(s,host=false){
         const cells=row.players.map(p=>'<div class="fast-cell"><span>'+esc(p.visible?(p.text||'Pass'):'—')+'</span><strong>'+(p.visible?p.points:'—')+'</strong></div>').join('');
         return '<div class="fast-row"><div class="fq">'+(i+1)+'. '+esc(host||s.fastVisible[0]?row.question:'Question '+(i+1))+'</div>'+cells+'</div>';
     }).join('');
-    return '<section class="card"><div class="roundbar"><span class="tag">FAST MONEY · TARGET '+target+'</span>'+timerMarkup()+'</div><div class="question">'+esc(s.names[s.winner])+' · Fast Money</div><div class="status-line">'+esc(phaseText(s))+'</div><div class="fast-row"><div class="fq">QUESTION</div><strong>PLAYER 1</strong><strong>PLAYER 2</strong></div><div class="fast-rows">'+rows+'</div><div class="fast-summary">'+[s.fastScores[0],s.fastScores[1],sum].map((v,i)=>'<div class="score"><small>'+['PLAYER 1','PLAYER 2','COMBINED'][i]+'</small><div class="number">'+v+(i===2?' / '+target:'')+'</div></div>').join('')+'</div>'+(s.phase==='complete'?'<div class="big-message">'+(sum>=target?'GRAND PRIZE WINNER!':'THANK YOU FOR PLAYING!')+'</div>':'')+'</section>';
+    return '<section class="card quiz-stage fast-stage"><div class="roundbar stage-toolbar"><span class="tag">FAST MONEY · TARGET '+target+'</span>'+timerMarkup()+'</div><div class="stage-question"><div class="question-label">THE FINAL CHALLENGE</div><div class="question">'+esc(s.names[s.winner])+' · Fast Money</div></div><div class="status-line">'+esc(phaseText(s))+'</div><div class="fast-row"><div class="fq">QUESTION</div><strong>PLAYER 1</strong><strong>PLAYER 2</strong></div><div class="fast-rows">'+rows+'</div><div class="fast-summary">'+[s.fastScores[0],s.fastScores[1],sum].map((v,i)=>'<div class="score"><small>'+['PLAYER 1','PLAYER 2','COMBINED'][i]+'</small><div class="number">'+v+(i===2?' / '+target:'')+'</div></div>').join('')+'</div>'+(s.phase==='complete'?'<div class="big-message">'+(sum>=target?'GRAND PRIZE WINNER!':'THANK YOU FOR PLAYING!')+'</div>':'')+'</section>';
 }
 function shareLinks(s){
     const links=[['LED wall / audience',gameURL('display')]];
@@ -180,14 +183,16 @@ function controls(s){
         const running=s.deadline!==null;
         html='<div class="timer-panel"><div class="control-label">Answer countdown · '+s.timerSeconds+' seconds</div><div class="actions">'+button('▶ Start Time','timer','success',running?'disabled':'data-stop="0"')+button('■ Stop Time','timer','ghost',running?'data-stop="1"':'disabled')+'</div><p class="host-tips">Start when ready. Stop cancels the countdown. Time up automatically records a wrong answer; start again for the next turn.</p></div>'+html;
     }
-    return '<section class="card host-controls"><div class="eyebrow">Live controls</div><h2>'+esc(phaseText(s))+'</h2>'+html+'<div class="actions">'+button('↶ Undo last host action','undo','ghost',s.canUndo?'':'disabled')+'</div><div class="host-tips">Keyboard: A/B selects first team · Space starts/stops time · 1–8 reveal · X marks wrong. Reveals after the round never award points.</div></section>';
+    return '<section class="card host-controls"><div class="eyebrow">Show control deck</div><h2>'+esc(phaseText(s))+'</h2>'+html+'<div class="actions">'+button('↶ Undo last host action','undo','ghost',s.canUndo?'':'disabled')+'</div><div class="host-tips">Keyboard: A/B selects first team · Space starts/stops time · 1–8 reveal · X marks wrong. Reveals after the round never award points.</div></section>';
 }
 function isFast(s){return s.phase.startsWith('fast')||s.phase==='complete';}
 function renderHost(s){
-    app.innerHTML='<div class="roundbar"><div><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><a href="index.php">Lobby ↗</a></div>'+score(s)+'<div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack"><section class="card"><div class="eyebrow">Device links</div><h2>Connect your screens</h2>'+shareLinks(s)+'<p class="host-tips">Open the audience display on the TV or LED wall. Use your external buzzers and select the first team here. Activate sound on one device only.</p></section>'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Use Save &amp; start game to begin with the selected settings. The public display will update automatically.</p></section>':controls(s))+'</aside></div>';
+    app.innerHTML='<div class="roundbar"><div><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><a href="index.php">Lobby ↗</a></div>'+score(s)+'<div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack"><section class="card"><div class="eyebrow">Stage output</div><h2>Audience display</h2>'+shareLinks(s)+'<p class="host-tips">Open the audience display on the TV or LED wall. Use your external buzzers and select the first team here. Activate sound on one device only.</p></section>'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Use Save &amp; start game to begin with the selected settings. The public display will update automatically.</p></section>':controls(s))+'</aside></div>';
 }
 function renderDisplay(s){
-    app.innerHTML='<div class="display-layout">'+score(s)+(isFast(s)?fastBoard(s):answerBoard(s))+(s.phase==='round_end'?'<div class="big-message">'+esc(s.names[s.roundWinner])+' WINS '+s.bank+' POINTS'+(s.winner!==null?' · GAME WINNER':'')+'</div>':'')+'</div>';
+    const fast=isFast(s);
+    const result=s.phase==='round_end'?'<div class="big-message winner-ribbon"><span class="winner-star" aria-hidden="true">★</span><span class="winner-caption">'+(s.winner!==null?'GAME WINNER':'ROUND WINNER')+'</span><strong>'+esc(s.names[s.roundWinner])+'</strong><span class="winner-points">+'+s.bank+' PTS</span><span class="winner-star" aria-hidden="true">★</span></div>':'';
+    app.innerHTML='<div class="display-layout party-stage'+(fast?' party-fast':'')+'"><div class="show-masthead"><div class="show-identity"><img src="assets/rs8-logo.webp" width="144" height="48" alt="RS8"><span>LIVE<br>EVENT</span></div><div class="show-wordmark"><span>FAMILY</span> <b>FEUD</b></div><div class="show-live"><i></i> GAME SHOW</div></div>'+score(s)+(fast?fastBoard(s):answerBoard(s))+result+'</div>';
 }
 function renderLobby(){
     connection(true,'Game lobby');
@@ -230,13 +235,47 @@ function tick(){
     // Regular rounds receive the server-authoritative strike sound instead of two overlapping sounds.
     if(seconds===0&&!state.timerAvailable&&timeoutSoundFor!==state.deadline){timeoutSoundFor=state.deadline;effect('time');}
 }
+let celebrationTimeout=null,celebrationDelay=null;
+function stopCelebration(){
+    clearTimeout(celebrationTimeout);clearTimeout(celebrationDelay);
+    const fx=$('show-celebration');if(fx){fx.hidden=true;fx.replaceChildren();}
+}
+function celebrate(delay=0){
+    if(view!=='display'||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    stopCelebration();
+    celebrationDelay=setTimeout(()=>{
+        const fx=$('show-celebration');if(!fx)return;
+        const frag=document.createDocumentFragment();
+        for(let i=0;i<28;i++){const piece=document.createElement('i');piece.className='confetti-piece confetti-'+i;frag.appendChild(piece);}
+        fx.replaceChildren(frag);fx.hidden=false;
+        celebrationTimeout=setTimeout(stopCelebration,3000);
+    },delay);
+}
+function animateShow(prior,next){
+    if(view!=='display'||!prior)return;
+    if(next.event==='undo'||prior.round!==next.round){stopCelebration();return;}
+    if(!isFast(next)){
+        next.answers.forEach((a,i)=>{
+            if(a.shown&&!prior.answers[i]?.shown)app.querySelector('[data-answer-index="'+i+'"]')?.classList.add('fresh-answer');
+        });
+    }
+    [0,1].forEach(i=>{
+        if(next.scores[i]!==prior.scores[i])app.querySelector('[data-score-team="'+i+'"]')?.classList.add('score-bump');
+    });
+    if(next.bank!==prior.bank)app.querySelector('.show-scores .bank')?.classList.add('score-bump');
+    if(next.phase==='round_end'&&prior.phase!=='round_end'){
+        app.querySelector('.winner-ribbon')?.classList.add('winner-arrival');
+        celebrate(next.strikePopup&&next.strikePopup.id!==prior.strikePopup?.id?1850:0);
+    }
+    if(next.phase==='complete'&&prior.phase!=='complete'&&next.fastScores[0]+next.fastScores[1]>=next.settings.fastTarget)celebrate();
+}
 function apply(next){
     if(next.revision<lastRevision)return;
     const prior=state;
     clockOffset=next.serverNow-Date.now();state=next;
     if(next.revision!==lastRevision){
         const previous=lastRevision;lastRevision=next.revision;
-        if(view==='host')renderHost(next);else if(view==='display')renderDisplay(next);
+        if(view==='host')renderHost(next);else if(view==='display'){renderDisplay(next);animateShow(prior,next);}
         if(next.event==='undo'||(prior&&prior.round!==next.round))hideStrikePopup();
         const p=next.strikePopup;
         const newPopup=p&&p.id!==lastPopupId;

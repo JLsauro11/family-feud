@@ -57,3 +57,8 @@ When a round ends, the host sees all answer texts, while the audience sees only 
 - The server settles expired deadlines on the next state poll or authenticated host action. A database row lock prevents duplicate strikes from multiple displays. If all screens are offline, settlement happens when a screen reconnects. No background process is required.
 - The audience sees a large X, XX, or XXX popup (with the answering team and TIME'S UP for automatic strikes) for approximately 1.8 seconds. Manual wrong answers use the same overlay. Fast Money countdown and score entry are unchanged.
 - Existing game timers are stopped once during the upgrade to avoid surprise strikes. Existing scores, round data and manual reveal behavior remain unchanged. No database migration is needed.
+
+
+## RS8 Showtime (v1.5)
+
+The audience view has a brighter, celebratory RS8 stage: warm marquee lighting, chrome and racing-red team panels, illuminated survey cards, distinct grayscale review answers, an illuminated round bank, and a single round-winner ribbon. Odd answer counts are centered on wide screens; narrow screens keep all answers stacked. Fresh reveals and score changes animate only when game state changes. Round wins and successful Fast Money endings trigger a short lightweight confetti animation; the audience strike overlay stays on top. Fullscreen hides the utility header; Esc restores it. Reduced-motion preferences disable celebration animations. Existing API, database, scores, timer, external buzzer, sounds and manual review rules are unchanged.
