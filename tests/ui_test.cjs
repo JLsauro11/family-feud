@@ -17,4 +17,11 @@ test('review is grayscale without label',()=>{s.phase='round_end';s.answers[1].s
 test('team name escaped',()=>{assert(!f.score(s).includes('<script>'));assert(f.score(s).includes('&lt;script&gt;'));});
 test('fast money questions private',()=>{s.fastRows=[{question:'FAST_SECRET',players:[{visible:false},{visible:false}]}];assert(!f.fastBoard(s,false).includes('FAST_SECRET'));assert(f.fastBoard(s,true).includes('FAST_SECRET'));});
 test('network and control safeguards',()=>{assert(js.includes('new AbortController()'));assert(js.includes('syncControls()'));assert(js.includes("start?'configure_start':'configure'"));assert(js.includes('terminalError'));});
+test('answer tiles omit visible rank but retain point values and host indices',()=>{
+ s.phase='play';
+ const p=f.answerBoard(s,false),h=f.answerBoard(s,true);
+ assert(!p.includes('class="rank"'));assert(!h.includes('class="rank"'));
+ assert(p.includes('class="points">10</span>'));assert(h.includes('data-index="0"'));
+ assert.equal(count(p,/class="answer /g),10);
+});
 console.log('All '+n+' UI checks passed.');

@@ -141,7 +141,7 @@ function answerBoard(s,host=false){
         const shown=host||a.shown;
         const text=shown?esc(a.text):'<span class="mystery-lights" aria-label="Hidden answer"><i></i><i></i><i></i><i></i><i></i></span>';
         const note=host&&s.phase==='round_end'&&!a.shown?'<small class="review-note">CLICK TO REVEAL</small>':'';
-        const inner='<span class="rank">'+(i+1)+'</span><span class="answer-text">'+text+note+'</span><span class="points">'+(shown?a.points:'—')+'</span>';
+        const inner='<span class="answer-text">'+text+note+'</span><span class="points">'+(shown?a.points:'—')+'</span>';
         const cls='answer '+(host?'host-answer ':'')+(a.revealed?'revealed':a.reviewed?'reviewed unearned':'hidden');
         if(host){
             const review=s.phase==='round_end'&&!a.shown;
