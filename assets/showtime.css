@@ -268,3 +268,58 @@ html:fullscreen body.display #app{padding-top:clamp(.5rem,2vh,1.4rem)}
 @media(min-width:701px) and (max-height:780px){.show-masthead .show-wordmark{font-size:clamp(1.45rem,2.9vw,2.6rem)}}
 @media(max-width:700px){.show-masthead .show-wordmark{font-size:clamp(1.45rem,6.7vw,2.6rem)}}
 @media(max-width:360px){.brand .brand-wordmark{font-size:.93rem}}
+
+
+/* Audience-only fixed board: ten equal cells, no survey prompt or round toolbar. */
+body.display .party-stage>.audience-answer-stage{
+ padding:clamp(.8rem,1.6vw,1.5rem);
+}
+body.display .audience-answer-stage .answers.fixed-ten{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ grid-template-rows:repeat(5,minmax(min-content,1fr));
+ grid-auto-flow:row;
+ gap:clamp(.45rem,.9vw,.85rem);
+ align-items:stretch;
+}
+body.display .audience-answer-stage .answers.fixed-ten>.answer{
+ width:100%;
+ min-width:0;
+ min-height:clamp(3.5rem,8.1vh,7.4rem);
+ height:auto;
+ align-self:stretch;
+ justify-self:stretch;
+ grid-column:auto;
+ grid-template-columns:clamp(2rem,4vw,4rem) minmax(0,1fr) clamp(2.3rem,5.1vw,5rem);
+ font-size:clamp(1rem,min(2.45vw,3.35vh),2.45rem);
+}
+body.display .audience-answer-stage .answers.fixed-ten>.empty-slot{
+ background:linear-gradient(155deg,#302633,#201f29 55%,#181922);
+ border:2px solid #6b5866;
+ box-shadow:0 3px 0 #100f16,inset 0 1px #fff1;
+ pointer-events:none;
+}
+body.display .audience-round-status{
+ display:flex;align-items:center;justify-content:center;gap:.5rem 1rem;flex-wrap:wrap;
+}
+body.display .audience-round-status .strikes{margin:0;gap:.4rem}
+body.display .audience-round-status .strike{width:1.28em;height:1.28em;border-radius:50%;font-size:clamp(1.3rem,2.5vw,2.6rem)}
+body.display .audience-round-status .strike.on{background:#d92442;color:#fff5ef;border-color:#ffabb8}
+body.display .audience-round-status .status-line{margin:0;color:#ffedca;font-size:clamp(.9rem,1.7vw,1.45rem);line-height:1.15}
+body.display .fast-stage .fast-row{grid-template-columns:minmax(1.7rem,.14fr) minmax(0,1fr) minmax(0,1fr)}
+body.display .fast-stage .fast-row .fq{text-align:center;font-weight:900;grid-column:auto}
+@media(min-width:701px) and (max-height:780px){
+ body.display .party-stage>.audience-answer-stage{padding:.75rem .85rem}
+ body.display .audience-answer-stage .answers.fixed-ten>.answer{min-height:clamp(2.8rem,7.3vh,4.6rem);font-size:clamp(.95rem,min(2.2vw,3.15vh),1.9rem)}
+}
+@media(max-width:700px){
+ body.display .party-stage>.audience-answer-stage{padding:.7rem .5rem}
+ body.display .audience-answer-stage .answers.fixed-ten{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(5,minmax(min-content,1fr));gap:.38rem}
+ body.display .audience-answer-stage .answers.fixed-ten>.answer{min-height:3.25rem;grid-template-columns:1.3rem minmax(0,1fr) 1.45rem;font-size:clamp(.69rem,2.7vw,1.08rem);gap:.22rem;padding:.3rem .25rem;border-radius:8px}
+ body.display .audience-answer-stage .answers.fixed-ten>.answer .rank{height:1.3rem;border-width:1px}
+ body.display .audience-answer-stage .answers.fixed-ten>.answer .points{padding-left:.14rem}
+ body.display .audience-answer-stage .mystery-lights{gap:.18rem}
+ body.display .audience-answer-stage .mystery-lights i{width:.3em;height:.3em}
+ body.display .audience-round-status .status-line{font-size:.85rem}
+ body.display .fast-stage .fast-row{grid-template-columns:1.5rem minmax(0,1fr) minmax(0,1fr)}
+}

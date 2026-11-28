@@ -62,3 +62,7 @@ When a round ends, the host sees all answer texts, while the audience sees only 
 ## RS8 Showtime (v1.5)
 
 The audience view has a brighter, celebratory RS8 stage: warm marquee lighting, chrome and racing-red team panels, illuminated survey cards, distinct grayscale review answers, an illuminated round bank, and a single round-winner ribbon. Odd answer counts are centered on wide screens; narrow screens keep all answers stacked. Fresh reveals and score changes animate only when game state changes. Round wins and successful Fast Money endings trigger a short lightweight confetti animation; the audience strike overlay stays on top. Fullscreen hides the utility header; Esc restores it. Reduced-motion preferences disable celebration animations. Existing API, database, scores, timer, external buzzer, sounds and manual review rules are unchanged.
+
+## Audience answer-only board (v1.6)
+
+The regular audience board always shows ten equal slots in two columns and five rows, with unused slots completely blank and inert. Only the host sees the regular survey question, round toolbar, answer count and regular countdown. Team scores, strike indicators, winner ribbons, automatic timeout strikes, countdown audio and review behavior remain intact. Fast Money keeps its two-player answers and timer, but only the host sees the actual questions. The public API omits both regular and Fast Money question text. No database migration is required; the supported number of real answers per regular question remains unchanged (3–8).

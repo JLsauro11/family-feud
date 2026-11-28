@@ -285,7 +285,7 @@ function publicView(array $s,bool $host): array {
     translateLegacySamples($s);
     $q=question($s);$review=$s['reviewRevealed']??[];
     $out=$s;unset($out['undo'],$out['tokens'],$out['rounds'],$out['fastQuestions'],$out['fastPicks']);
-    $out['question']=$q['question'];$out['multiplier']=multiplier($s);
+    $out['question']=$host?$q['question']:null;$out['multiplier']=multiplier($s);
     $out['timerAvailable']=regularTimerAvailable($s);$out['timerSeconds']=timerSeconds($s);
     $out['answers']=array_map(function($a,$i)use($s,$host,$review){
         $guessed=in_array($i,$s['revealed'],true);
@@ -295,7 +295,7 @@ function publicView(array $s,bool $host): array {
     },$q['answers'],array_keys($q['answers']));
     $out['fastRows']=[];
     foreach($s['fastQuestions'] as $i=>$fq){
-        $row=['question'=>$fq['question'],'players'=>[]];
+        $row=['question'=>$host?$fq['question']:null,'players'=>[]];
         foreach([0,1] as $p){
             $pick=$s['fastPicks'][$p][$i];$visible=$host||$s['fastVisible'][$p];
             $row['players'][]=['text'=>$visible&&$pick!==null?$fq['answers'][$pick]['text']:null,'points'=>$visible&&$pick!==null?$fq['answers'][$pick]['points']:0,'visible'=>$visible];

@@ -134,6 +134,12 @@ function answerBoard(s,host=false){
         }
         return '<div class="'+cls+'" data-answer-index="'+i+'">'+inner+'</div>';
     }).join('');
+    if(!host){
+        // Presentation slots are never real survey answers or scoring controls.
+        const count=visible?s.answers.length:0;
+        const blanks=Array.from({length:Math.max(0,10-count)},()=>'<div class="answer empty-slot" aria-hidden="true"></div>').join('');
+        return '<section class="card quiz-stage audience-answer-stage" aria-label="Survey answer board"><div class="answers fixed-ten">'+(visible?answers:'')+blanks+'</div></section>';
+    }
     const found=s.answers.filter(a=>a.revealed).length;
     const progress=visible?'<span class="answer-progress">'+found+' / '+s.answers.length+' FOUND</span>':'';
     const ended=!host&&s.phase==='round_end';
@@ -143,9 +149,9 @@ function fastBoard(s,host=false){
     const sum=s.fastScores[0]+s.fastScores[1],target=s.settings.fastTarget;
     const rows=s.fastRows.map((row,i)=>{
         const cells=row.players.map(p=>'<div class="fast-cell"><span>'+esc(p.visible?(p.text||'Pass'):'—')+'</span><strong>'+(p.visible?p.points:'—')+'</strong></div>').join('');
-        return '<div class="fast-row"><div class="fq">'+(i+1)+'. '+esc(host||s.fastVisible[0]?row.question:'Question '+(i+1))+'</div>'+cells+'</div>';
+        return '<div class="fast-row"><div class="fq">'+(host?(i+1)+'. '+esc(row.question):String(i+1))+'</div>'+cells+'</div>';
     }).join('');
-    return '<section class="card quiz-stage fast-stage"><div class="roundbar stage-toolbar"><span class="tag">FAST MONEY · TARGET '+target+'</span>'+timerMarkup()+'</div><div class="stage-question"><div class="question-label">THE FINAL CHALLENGE</div><div class="question">'+esc(s.names[s.winner])+' · Fast Money</div></div><div class="status-line">'+esc(phaseText(s))+'</div><div class="fast-row"><div class="fq">QUESTION</div><strong>PLAYER 1</strong><strong>PLAYER 2</strong></div><div class="fast-rows">'+rows+'</div><div class="fast-summary">'+[s.fastScores[0],s.fastScores[1],sum].map((v,i)=>'<div class="score"><small>'+['PLAYER 1','PLAYER 2','COMBINED'][i]+'</small><div class="number">'+v+(i===2?' / '+target:'')+'</div></div>').join('')+'</div>'+(s.phase==='complete'?'<div class="big-message">'+(sum>=target?'GRAND PRIZE WINNER!':'THANK YOU FOR PLAYING!')+'</div>':'')+'</section>';
+    return '<section class="card quiz-stage fast-stage"><div class="roundbar stage-toolbar"><span class="tag">FAST MONEY · TARGET '+target+'</span>'+timerMarkup()+'</div><div class="stage-question"><div class="question-label">THE FINAL CHALLENGE</div><div class="question">'+esc(s.names[s.winner])+' · Fast Money</div></div><div class="status-line">'+esc(phaseText(s))+'</div><div class="fast-row"><div class="fq">'+(host?'QUESTION':'NO.')+'</div><strong>PLAYER 1</strong><strong>PLAYER 2</strong></div><div class="fast-rows">'+rows+'</div><div class="fast-summary">'+[s.fastScores[0],s.fastScores[1],sum].map((v,i)=>'<div class="score"><small>'+['PLAYER 1','PLAYER 2','COMBINED'][i]+'</small><div class="number">'+v+(i===2?' / '+target:'')+'</div></div>').join('')+'</div>'+(s.phase==='complete'?'<div class="big-message">'+(sum>=target?'GRAND PRIZE WINNER!':'THANK YOU FOR PLAYING!')+'</div>':'')+'</section>';
 }
 function shareLinks(s){
     const links=[['LED wall / audience',gameURL('display')]];
@@ -192,7 +198,8 @@ function renderHost(s){
 function renderDisplay(s){
     const fast=isFast(s);
     const result=s.phase==='round_end'?'<div class="big-message winner-ribbon"><span class="winner-star" aria-hidden="true">★</span><span class="winner-caption">'+(s.winner!==null?'GAME WINNER':'ROUND WINNER')+'</span><strong>'+esc(s.names[s.roundWinner])+'</strong><span class="winner-points">+'+s.bank+' PTS</span><span class="winner-star" aria-hidden="true">★</span></div>':'';
-    app.innerHTML='<div class="display-layout party-stage'+(fast?' party-fast':'')+'"><div class="show-masthead"><h1 class="show-wordmark"><span class="show-rs8">RS8</span> <span>Family</span> <b>Feud</b></h1></div>'+score(s)+(fast?fastBoard(s):answerBoard(s))+result+'</div>';
+    const roundStatus=!fast&&s.phase!=='setup'?'<div class="audience-round-status"><div class="strikes" aria-label="'+s.strikes+' strikes">'+[0,1,2].map(i=>'<span class="strike '+(i<s.strikes?'on':'')+'">✕</span>').join('')+'</div>'+(s.phase!=='round_end'?'<div class="status-line">'+esc(phaseText(s))+'</div>':'')+'</div>':'';
+    app.innerHTML='<div class="display-layout party-stage'+(fast?' party-fast':'')+'"><div class="show-masthead"><h1 class="show-wordmark"><span class="show-rs8">RS8</span> <span>Family</span> <b>Feud</b></h1></div>'+score(s)+(fast?fastBoard(s):answerBoard(s))+roundStatus+result+'</div>';
 }
 function renderLobby(){
     connection(true,'Game lobby');
@@ -218,17 +225,16 @@ function displayStrikePopup(s,p){
     popupTimeout=setTimeout(hideStrikePopup,1800);
 }
 function tick(){
-    const el=$('timer');if(!el||!state)return;
-    const status=$('timer-state');
+    if(!state)return;
+    const el=$('timer'),status=$('timer-state');
     if(state.deadline===null){
-        el.textContent=state.timerAvailable?state.timerSeconds+'s':'—';
-        el.classList.remove('expired','running');
+        if(el){el.textContent=state.timerAvailable?state.timerSeconds+'s':'—';el.classList.remove('expired','running');}
         if(status)status.textContent=state.timerAvailable?'READY':'';
         lastTimerDeadline=null;
         return;
     }
     const seconds=Math.max(0,Math.ceil((state.deadline-(Date.now()+clockOffset))/1000));
-    el.textContent=seconds+'s';el.classList.toggle('expired',seconds===0);el.classList.toggle('running',seconds>0);
+    if(el){el.textContent=seconds+'s';el.classList.toggle('expired',seconds===0);el.classList.toggle('running',seconds>0);}
     if(status)status.textContent=seconds===0?"TIME'S UP":'RUNNING';
     if(lastTimerDeadline!==state.deadline){lastTimerDeadline=state.deadline;lastCountdown=-1;timeoutSoundFor=null;}
     if(seconds>0&&seconds<=3&&lastCountdown!==seconds){lastCountdown=seconds;effect('countdown');}
