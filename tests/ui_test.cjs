@@ -11,20 +11,26 @@ const count=(v,r)=>(v.match(r)||[]).length;
 for(const size of [3,4,5,6,7,8,9,10]){
  s.answers=Array.from({length:size},(_,i)=>({text:i===0?'Shown':'PRIVATE',points:10,shown:i===0,revealed:i===0,reviewed:false}));
  test('column-first board with '+size+' answers',()=>{
-  const p=f.answerBoard(s,false),h=f.answerBoard(s,true),slots=size<=5?5:10;
-  assert(p.includes('fixed-board '+(size<=5?'single-column':'split-columns')));
-  assert.equal(count(p,/class="answer /g),slots);
-  assert.equal(count(p,/class="answer empty-slot"/g),slots-size);
+  const p=f.answerBoard(s,false),h=f.answerBoard(s,true);
+  assert(p.includes('class="answers fixed-board"'));
+  assert.equal(count(p,/class="answer /g),10);
+  assert.equal(count(p,/class="answer empty-slot"/g),10-size);
+  assert(!p.includes('single-column'));
+  const cells=Array.from(p.matchAll(/<div class="answer ([^"]+)"(?: data-answer-index="(\d+)")?/g),m=>m[2]===undefined?null:Number(m[2]));
+  assert.equal(cells.length,10);
+  assert.equal(JSON.stringify(cells.slice(0,5)),JSON.stringify(Array.from({length:5},(_,i)=>i<size?i:null)));
+  assert.equal(JSON.stringify(cells.slice(5)),JSON.stringify(Array.from({length:5},(_,i)=>i+5<size?i+5:null)));
   assert(!/HOST_ONLY|PRIVATE|stage-toolbar|FOUND|id="timer"/.test(p));
   assert(h.includes('HOST_ONLY'));assert.equal(count(h,/class="answer host-answer/g),size);
   const indices=Array.from(p.matchAll(/data-answer-index="(\d+)"/g),m=>Number(m[1]));
   assert.equal(indices.join(','),Array.from({length:size},(_,i)=>i).join(','));
   const fullyRevealed={...s,answers:s.answers.map(a=>({...a,shown:true,revealed:true}))};
   const revealed=f.answerBoard(fullyRevealed,false);
-  assert(revealed.includes('fixed-board '+(size<=5?'single-column':'split-columns')));
+  assert(revealed.includes('class="answers fixed-board"'));
+  assert.equal(count(revealed,/class="answer /g),10);
  });
 }
-test('setup has five blank slots without revealing the next question layout',()=>{s.phase='setup';const p=f.answerBoard(s,false);assert.equal(count(p,/empty-slot/g),5);assert(p.includes('fixed-board single-column'));});
+test('setup always has ten blank slots',()=>{s.phase='setup';const p=f.answerBoard(s,false);assert.equal(count(p,/empty-slot/g),10);assert(p.includes('class="answers fixed-board"'));});
 test('review is grayscale without label',()=>{s.phase='round_end';s.answers[1].shown=true;s.answers[1].reviewed=true;const p=f.answerBoard(s,false);assert(p.includes('reviewed unearned'));assert(!p.includes('NOT GUESSED'));assert(f.answerBoard(s,true).includes('data-act="review_reveal"'));});
 test('team name escaped',()=>{assert(!f.score(s).includes('<script>'));assert(f.score(s).includes('&lt;script&gt;'));});
 test('fast money questions private',()=>{s.fastRows=[{question:'FAST_SECRET',players:[{visible:false},{visible:false}]}];assert(!f.fastBoard(s,false).includes('FAST_SECRET'));assert(f.fastBoard(s,true).includes('FAST_SECRET'));});
@@ -39,8 +45,9 @@ test('answer tiles omit visible rank but retain point values and host indices',(
 test('CSS enforces five rows and column-first placement at every viewport',()=>{
  const css=fs.readFileSync(path.join(__dirname,'../assets/showtime.css'),'utf8');
  assert(/\.fixed-board\s*\{[^}]*grid-template-rows:repeat\(5,[^}]*grid-auto-flow:column/.test(css));
- assert(/\.fixed-board\.single-column\s*\{[^}]*grid-template-columns:minmax\(0,1fr\)/.test(css));
- assert(/\.fixed-board\.split-columns\s*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/.test(css));
+ assert(/\.fixed-board\s*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)[^}]*grid-template-rows:repeat\(5,[^}]*grid-auto-flow:column/.test(css));
+ assert(!css.includes('.fixed-board.single-column'));
+ assert(!css.includes('.fixed-board.split-columns'));
  assert(!css.includes('last-child:nth-child(odd)'));
 });
 console.log('All '+n+' UI checks passed.');

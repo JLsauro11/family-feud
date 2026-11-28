@@ -267,7 +267,7 @@ html:fullscreen body.display #app{padding-top:clamp(.5rem,2vh,1.4rem)}
 @media(max-width:360px){.brand .brand-wordmark{font-size:.93rem}}
 
 
-/* Audience board: five equal rows, one or two columns, no survey prompt. */
+/* Audience board: ten equal slots, five rows and two columns. */
 body.display .party-stage>.audience-answer-stage{
  padding:clamp(.8rem,1.6vw,1.5rem);
 }
@@ -346,21 +346,9 @@ body.display .audience-answer-stage .answers.fixed-board>.answer .answer-text{
 }
 
 
-/* Fill the left column first; use full width for at most five answers.
-   The more-specific selectors preserve this arrangement on mobile. */
-body.display .audience-answer-stage .answers.fixed-board.single-column{
- grid-template-columns:minmax(0,1fr);
-}
-body.display .audience-answer-stage .answers.fixed-board.split-columns{
- grid-template-columns:repeat(2,minmax(0,1fr));
-}
+/* Permanent 10-slot audience grid on every viewport, column-first order. */
 body.display .audience-answer-stage .answers.fixed-board{
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ grid-template-rows:repeat(5,minmax(min-content,1fr));
  grid-auto-flow:column;
-}
-@media(max-width:700px){
- body.display .audience-answer-stage .answers.fixed-board.single-column>.answer{
-  font-size:clamp(.95rem,3.7vw,1.18rem);
-  grid-template-columns:minmax(0,1fr) clamp(2rem,9vw,3rem);
-  padding:.4rem .55rem;
- }
 }

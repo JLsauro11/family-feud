@@ -153,12 +153,9 @@ function answerBoard(s,host=false){
     if(!host){
         // Presentation slots are never real survey answers or scoring controls.
         const count=visible?s.answers.length:0;
-        // Five rows per column: answers 1–5 on the left, 6–10 on the right.
-        // Choose the layout by total answer count, not by reveal count.
-        const split=count>5;
-        const slots=split?10:5;
-        const blanks=Array.from({length:Math.max(0,slots-count)},()=>'<div class="answer empty-slot" aria-hidden="true"></div>').join('');
-        return '<section class="card quiz-stage audience-answer-stage" aria-label="Survey answer board"><div class="answers fixed-board '+(split?'split-columns':'single-column')+'">'+(visible?answers:'')+blanks+'</div></section>';
+        // Always show ten slots, filled vertically: 1–5 left, 6–10 right.
+        const blanks=Array.from({length:Math.max(0,10-count)},()=>'<div class="answer empty-slot" aria-hidden="true"></div>').join('');
+        return '<section class="card quiz-stage audience-answer-stage" aria-label="Survey answer board"><div class="answers fixed-board">'+(visible?answers:'')+blanks+'</div></section>';
     }
     const found=s.answers.filter(a=>a.revealed).length;
     const progress=visible?'<span class="answer-progress">'+found+' / '+s.answers.length+' FOUND</span>':'';
