@@ -6,8 +6,8 @@ A self-hosted, multi-device survey game for live events. Host controls are priva
 
 1. Deploy the repository's main branch to a PHP 8.1+ website (PHP PDO MySQL enabled). No Node.js or build step.
 2. Create a MySQL database and database user in hPanel. Import `database/schema.sql` using phpMyAdmin.
-3. Copy `config.example.php` to `config.local.php` on the server only. Fill in the database settings and a long unique admin password. Do not commit local credentials.
-4. Open the site's `index.php` and create a game using the admin password. The host page provides the audience display link.
+3. Copy `config.example.php` to `config.local.php` on the server only. Fill in the database settings. A long unique admin password is optional and used only for recovery on another browser. Do not commit local credentials.
+4. Open the site's `index.php` and click Create game (no password required). The host page provides the audience display link.
 5. Open the display link on the LED wall, activate sound with the on-screen button, then use fullscreen. Use an independent physical buzzer and select the first team on the host panel.
 
 ## Game controls
@@ -23,7 +23,7 @@ A self-hosted, multi-device survey game for live events. Host controls are priva
 
 ## Security and deployment
 
-Use HTTPS. Keep admin credentials private, do not share the host browser session. The public display never receives unrevealed answers. Host authorization uses a server-side PHP session. Only the host can modify game settings or scores. Local configuration is excluded from Git. The database retains game sessions until deleted by an administrator. If PHP is not executing, do not expose the deployment.
+Use HTTPS. Anyone who can reach the site can create their own game; restrict site access or apply hosting rate limits if needed. Keep optional recovery credentials private and do not share the host browser session. Resume an existing game without a password in its original authenticated browser session; another device or an expired session requires the optional configured recovery password. The public display never receives unrevealed answers. Host authorization uses a server-side PHP session. Only the host can modify game settings or scores. Local configuration is excluded from Git. The database retains game sessions until deleted by an administrator. If PHP is not executing, do not expose the deployment.
 
 This is an independent survey game implementation; sample content is illustrative and no official show media are included.
 
