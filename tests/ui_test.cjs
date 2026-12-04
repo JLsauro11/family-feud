@@ -114,4 +114,18 @@ test('reset button is available in lobby even without a game',()=>{
  assert(js.includes("type=\"password\" name=\"password\""));
  assert(js.includes("result.reset!==true||!Number.isInteger(result.cleared)"));
 });
+test('custom correct and wrong clips cover answer variants without overlapping',()=>{
+ const mapping=js.slice(js.indexOf('const answerSample='),js.indexOf('let lastCountdown='));
+ const functions=js.slice(js.indexOf('function stopAnswerSound()'),js.indexOf('function roundWinSoundAfter('));
+ const correct={duration:3.3},wrong={duration:.86},played=[];
+ const mockAudio={state:'running',createBufferSource(){const src={buffer:null,connect(){},disconnect(){},start(){played.push(src);},stop(){src.stopped=true;}};return src;}};
+ const run=new Function('audio','audioBuffers','limiter','sound','tone','hit','bell','fanfare','let answerSource=null;'+mapping+functions+'return {effect,stopAnswerSound};')(mockAudio,new Map([['correct',correct],['wrong',wrong]]),{},true,()=>{},()=>{},()=>{},()=>{});
+ assert.equal(run.effect('top'),3300);assert.equal(played[0].buffer,correct);
+ run.effect('correct');assert(played[0].stopped);assert.equal(played[1].buffer,correct);
+ run.effect('wrong');assert(played[1].stopped);assert.equal(played[2].buffer,wrong);
+ run.effect('strike3');assert(played[2].stopped);assert.equal(played[3].buffer,wrong);
+ run.stopAnswerSound();assert(played[3].stopped);
+ assert(js.includes('duration+80'));
+ assert(js.includes("new Set([...soundNames,'correct','wrong'])"));
+});
 console.log('All '+n+' UI checks passed.');
