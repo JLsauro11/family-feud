@@ -62,4 +62,11 @@ test('passwordless lobby with optional cross-device recovery',()=>{
  assert(!recover.includes('name="password" required'));
  assert(js.includes('const body={};'));
 });
+test('setup has no raw question editors and submits settings only',()=>{
+ const source=js.slice(js.indexOf('function setup(s)'),js.indexOf('function controls(s)'));
+ const markup=new Function('esc',source+'\nreturn setup;')(esc)({names:['Alpha','Beta'],settings:{target:300,answerSeconds:20,stealSeconds:15,fast1Seconds:20,fast2Seconds:25,fastTarget:200,stealExtra:false}});
+ assert(!/textarea|Regular rounds \/ JSON|Fast Money \/ JSON/.test(markup));
+ assert(markup.includes('Save &amp; start game'));
+ assert(js.includes("data={names:[fd.get('team0'),fd.get('team1')],settings}"));
+});
 console.log('All '+n+' UI checks passed.');
