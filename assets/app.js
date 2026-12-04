@@ -175,8 +175,10 @@ function shareLinks(s){
     return '<div class="links">'+links.map(([label,url])=>'<div class="link-row"><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a><a class="tag" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Open ↗</a><button class="ghost tiny" type="button" data-copy="'+esc(url)+'">Copy</button></div>').join('')+'</div>';
 }
 function setup(s){
+    const source=s.questionSource==='ai'?'Live AI':s.questionSource==='bank'?'Random question bank':'Saved question set';
+    const ready=(Array.isArray(s.rounds)?s.rounds.length:5)+' regular / sudden-death questions · '+(Array.isArray(s.fastQuestions)?s.fastQuestions.length:5)+' Fast Money questions';
     const field=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" required name="'+key+'" value="'+s.settings[key]+'"></label>';
-    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
+    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set of questions, answers and points before starting. AI is used when available; otherwise the random bank is used.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button></div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
 }
 function controls(s){
     let html='';
@@ -210,7 +212,7 @@ function controls(s){
 }
 function isFast(s){return s.phase.startsWith('fast')||s.phase==='complete';}
 function renderHost(s){
-    app.innerHTML='<div class="roundbar"><div><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><a href="index.php">Lobby ↗</a></div>'+score(s)+'<div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack"><section class="card"><div class="eyebrow">Stage output</div><h2>Audience display</h2>'+shareLinks(s)+'<p class="host-tips">Open the audience display on the TV or LED wall. Use your external buzzers and select the first team here. Activate sound on one device only.</p></section>'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Use Save &amp; start game to begin with the selected settings. The public display will update automatically.</p></section>':controls(s))+'</aside></div>';
+    app.innerHTML='<div class="roundbar"><div><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><a href="index.php">Lobby ↗</a></div>'+score(s)+'<div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack"><section class="card"><div class="eyebrow">Stage output</div><h2>Audience display</h2>'+shareLinks(s)+'<p class="host-tips">Open the audience display on the TV or LED wall. Use your external buzzers and select the first team here. Activate sound on one device only.</p></section>'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Generate Random Questions if you want a different set, then use Save &amp; start game. The public display will update automatically.</p></section>':controls(s))+'</aside></div>';
 }
 function renderDisplay(s){
     const fast=isFast(s);
@@ -380,14 +382,21 @@ document.addEventListener('submit',async e=>{
     e.preventDefault();if(busy)return;
     if(f.id==='watch'){location.href='index.php?'+new URLSearchParams({view:'display',code:String(formValue(f,'gameCode')).toUpperCase()});return;}
     if(f.id==='configure'){
-        const start=e.submitter?.name==='start';
+        const start=e.submitter?.name==='start',generate=e.submitter?.name==='generate';
         let data;try{
             const fd=new FormData(f),settings={};
             for(const k of ['target','answerSeconds','stealSeconds','fast1Seconds','fast2Seconds','fastTarget'])settings[k]=Number(fd.get(k));
             settings.stealExtra=fd.has('stealExtra');
             data={names:[fd.get('team0'),fd.get('team1')],settings};
         }catch{toast('Unable to read game settings. Please try again.',true);return;}
-        if(await mutate(start?'configure_start':'configure',data))toast(start?'Game started.':'Configuration saved.');return;
+        if(generate){
+            const btn=e.submitter,original=btn.textContent;
+            btn.textContent='Generating questions…';
+            try{
+                if(await mutate('configure_generate',data))toast('New question set ready · '+(state.questionSource==='ai'?'Live AI':'Random question bank'));
+            }finally{if(btn.isConnected)btn.textContent=original;}
+        }else if(await mutate(start?'configure_start':'configure',data))toast(start?'Game started.':'Configuration saved.');
+        return;
     }
     const fd=new FormData(f);
     busy=true;syncControls();try{
