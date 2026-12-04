@@ -124,6 +124,13 @@ function generatedQuestions(array $cfg,array $recent): ?array {
     }catch(Throwable $e){return null;}
     finally{flock($lock,LOCK_UN);fclose($lock);}
 }
+function replaceQuestionSet(array &$s,array $cfg,array $recent=[]): void {
+    $ai=generatedQuestions($cfg,$recent);
+    $set=$ai??randomizedQuestions($recent);
+    $s['rounds']=$set['rounds'];$s['fastQuestions']=$set['fast'];
+    $s['questionSource']=$ai!==null?'ai':'bank';
+    $s['questionGeneration']=(int)($s['questionGeneration']??0)+1;
+}
 function translateLegacySamples(array &$s): void {
     // Translate only exact, unchanged original examples. Preserve answer order,
     // revealed indexes, scores, saved game history, and all custom questions.
@@ -222,10 +229,11 @@ function fastScore(array $s,int $p): int {
     $sum=0;foreach($s['fastPicks'][$p] as $i=>$pick) if($pick!==null) $sum+=$s['fastQuestions'][$i]['answers'][$pick]['points'];
     return $sum;
 }
-function hostAction(array &$s,string $action,array $b): void {
+function hostAction(array &$s,string $action,array $b,array $serverCfg=[]): void {
     $phase=$s['phase'];
     switch($action){
       case 'configure':
+      case 'configure_generate':
       case 'configure_start':
         insist($phase==='setup','Configuration is locked after game start.');
         $names=$b['names']??null;insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two teams required.');
@@ -233,12 +241,18 @@ function hostAction(array &$s,string $action,array $b): void {
         // The streamlined setup no longer submits question data.
         // Preserve existing questions, including previously customized games.
         // Older clients may still submit question arrays; validate them as before.
-        if(array_key_exists('rounds',$b))$s['rounds']=validateQuestions($b['rounds'],5);
-        if(array_key_exists('fastQuestions',$b))$s['fastQuestions']=validateQuestions($b['fastQuestions'],5,true);
+        if($action!=='configure_generate'){
+            if(array_key_exists('rounds',$b))$s['rounds']=validateQuestions($b['rounds'],5);
+            if(array_key_exists('fastQuestions',$b))$s['fastQuestions']=validateQuestions($b['fastQuestions'],5,true);
+        }
         $cfg=$b['settings']??[];insist(is_array($cfg),'Invalid settings.');
         foreach(['target'=>[100,500],'answerSeconds'=>[3,60],'stealSeconds'=>[5,60],'fast1Seconds'=>[10,120],'fast2Seconds'=>[10,120],'fastTarget'=>[50,400]] as $key=>$range)
             $s['settings'][$key]=intRange($cfg[$key]??null,$range[0],$range[1],$key);
         $s['settings']['stealExtra']=($cfg['stealExtra']??false)===true;$s['event']='none';
+        if($action==='configure_generate'){
+            $recent=array_map(fn($q)=>questionKey($q['question']),array_merge($s['rounds'],$s['fastQuestions']));
+            replaceQuestionSet($s,$serverCfg,$recent);
+        }
         if($action==='configure_start')startRound($s,0);
         break;
       case 'start':
@@ -372,7 +386,7 @@ function publicView(array $s,bool $host): array {
     }
     $out['fastScores']=array_map(fn($p)=>($host||$s['fastVisible'][$p])?fastScore($s,$p):0,[0,1]);
     $out['serverNow']=nowms();
-    if($host){$out['rounds']=$s['rounds'];$out['fastQuestions']=$s['fastQuestions'];$out['fastPicks']=$s['fastPicks'];$out['canUndo']=isset($s['undo']);}
+    if($host){$out['rounds']=$s['rounds'];$out['fastQuestions']=$s['fastQuestions'];$out['fastPicks']=$s['fastPicks'];$out['canUndo']=isset($s['undo']);$out['questionSource']=$s['questionSource']??'saved';$out['questionGeneration']=(int)($s['questionGeneration']??0);}
     return $out;
 }
 // The CLI-only guard permits real engine regression tests without a web session or database.
@@ -412,8 +426,7 @@ try {
             insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two team names required.');
             $s=fresh([cleanText($names[0]??null,80),cleanText($names[1]??null,80)]);
             $recent=is_array($_SESSION['recent_questions']??null)?$_SESSION['recent_questions']:[];
-            $questions=generatedQuestions($cfg,$recent)??randomizedQuestions($recent);
-            $s['rounds']=$questions['rounds'];$s['fastQuestions']=$questions['fast'];
+            replaceQuestionSet($s,$cfg,$recent);
             $newRecent=array_map(fn($q)=>questionKey($q['question']),array_merge($s['rounds'],$s['fastQuestions']));
 
             $code=strtoupper(bin2hex(random_bytes(5)));
@@ -498,7 +511,7 @@ try {
     }else{
         // Timer controls do not replace the last gameplay undo point.
         if($action==='timer')hostAction($s,$action,$b);
-        else{$old=$s;unset($old['undo']);unset($b['timeout']);hostAction($s,$action,$b);$s['undo']=$old;}
+        else{$old=$s;unset($old['undo']);unset($b['timeout']);hostAction($s,$action,$b,$action==='configure_generate'?$cfg:[]);$s['undo']=$old;}
     }
     $s['revision']++;
     storeState($pdo,$code,$s);$pdo->commit();
