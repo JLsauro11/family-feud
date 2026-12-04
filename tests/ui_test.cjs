@@ -82,8 +82,10 @@ test('host setup shows all generated questions and answers in a compact read-onl
  const markup=render(config);
  assert(markup.includes('View Questions &amp; Answers'));
  assert(markup.includes('class="question-preview" open'));
- assert(markup.includes('Question Preview v3'));
- assert(markup.includes('permanently marks all ten questions as used'));
+ assert(markup.includes('Question Preview v4'));
+ assert(markup.includes('marks all ten questions as used'));
+ assert(markup.includes('data-reset-history'));
+ assert(markup.includes('Reset Question History'));
  assert(markup.includes('Sudden Death'));
  assert(markup.includes('Private host preview'));
  assert.equal(count(markup,/class="preview-question"/g),10);
@@ -99,5 +101,17 @@ test('host setup shows all generated questions and answers in a compact read-onl
  assert(js.includes("if(details)details.open=true"));
  const newer=render({...config,rounds:[{question:'Replacement set',answers:[{text:'Replacement answer',points:100}]}]});
  assert(newer.includes('Replacement set')&&!newer.includes('Regular 1 &lt;sample&gt;'));
+});
+test('reset button is available in lobby even without a game',()=>{
+ const app={innerHTML:''};
+ const lobby=js.slice(js.indexOf('function renderLobby()'),js.indexOf('let lastTimerDeadline'));
+ new Function('app','connection',lobby+'\nrenderLobby();')(app,()=>{});
+ assert(app.innerHTML.includes('Testing tools'));
+ assert(app.innerHTML.includes('data-reset-history'));
+ assert(app.innerHTML.includes('Reset Question History'));
+ assert(js.includes("window.confirm('Reset the used-question history for ALL games?"));
+ assert(js.includes("api('reset_history',{confirm:'RESET'})"));
+ assert(js.includes("type=\"password\" name=\"password\""));
+ assert(js.includes("result.reset!==true||!Number.isInteger(result.cleared)"));
 });
 console.log('All '+n+' UI checks passed.');
