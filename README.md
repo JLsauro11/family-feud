@@ -17,7 +17,7 @@ A self-hosted, multi-device survey game for live events. Host controls are priva
 - Regular play: reveal valid answers, add strikes for wrong answers or expired timers. After 3 strikes, one steal attempt. Successful steal awards the bank (optionally including the steal answer's points). Failed steal awards the playing team. Round bank is transferred only once.
 - Sudden death: if neither team reaches 300 after four rounds, the first team to identify the top answer wins the main game.
 - Fast Money: host chooses two players from the winning team, asks five questions each (20 and 25 seconds), prevents duplicate answers, and reveals results. Combined 200 points wins.
-- Built-in example questions use fictional survey data. The host can replace them with actual survey data in the question editor before beginning.
+- Built-in example questions use fictional survey data. Game setup uses the saved question sets automatically; the raw JSON editors are no longer shown. Previously customized games retain their saved questions.
 - Server-authoritative state, manual face-off selection, automatic persistence, configurable timer durations, undo for host actions, generated browser sound effects, responsive layout.
 - Synchronization uses short polling (no WebSocket service required). Regular round timers are manually started/stopped. Expiry automatically applies a wrong answer; the host adjudicates other answers. External buzzers are independent hardware; the host records the winner manually.
 
