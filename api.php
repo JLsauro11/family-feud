@@ -422,6 +422,27 @@ try {
     $rawCode=$b['code']??$_GET['code']??'';
     if(!is_string($action)||!is_string($rawCode))fail('Invalid action or game code.');
     $code=strtoupper(trim($rawCode));
+    // Global testing/admin operation. Works even when the bank is exhausted
+    // and no new game can be created. Never accepts a public game code as proof.
+    if($action==='reset_history'){
+        if($method!=='POST')fail('POST required.',405);
+        if(($b['confirm']??null)!=='RESET')fail('Explicit reset confirmation required.',400);
+        $access=questionHistoryResetAccess($cfg,$b['password']??null);
+        if($access!=='allowed'){
+            if($access==='password_invalid')usleep(400000);
+            session_write_close();
+            $message=match($access){
+                'password_required'=>'Administrator password required to reset question history.',
+                'password_invalid'=>'Incorrect administrator password.',
+                'unconfigured'=>'Set a valid admin_password in server config.local.php, or enable question_history_reset_mode testing on a restricted test site.',
+                default=>'Question history reset is disabled on this server.'
+            };
+            fail($message,403);
+        }
+        session_write_close();
+        $cleared=resetQuestionHistory($pdo);
+        send(['reset'=>true,'cleared'=>$cleared]);
+    }
     if(in_array($action,['create','recover'],true)){
         if($method!=='POST')fail('POST required.',405);
         // Creating a new game grants host rights only to this browser's session.
@@ -541,7 +562,7 @@ try {
         1045,1698 => 'Database login rejected ('.$driver.'). Check the exact MySQL username and password in config.local.php.',
         1046,1049 => 'Database not found ('.$driver.'). Check the complete database name in config.local.php.',
         2002,2003,2005,2006,2013 => 'Database connection unavailable ('.$driver.'). Check the MySQL host and server availability.',
-        1142,1143,1227 => 'Database permission denied ('.$driver.'). Grant the MySQL user SELECT, INSERT, UPDATE and CREATE permissions, or import database/schema.sql manually.',
+        1142,1143,1227 => 'Database permission denied ('.$driver.'). Grant SELECT, INSERT, UPDATE and CREATE permissions (DELETE is also required for question history reset), or import database/schema.sql manually.',
         1146 => 'Game table missing (1146). Import database/schema.sql in phpMyAdmin, then create a game.',
         1054,1136,1364 => 'Database schema mismatch ('.$driver.'). Check that the game and question history tables match database/schema.sql. Do not delete existing games.',
         default => $sqlstate==='42S02'?'Game table missing. Import database/schema.sql in phpMyAdmin.':
