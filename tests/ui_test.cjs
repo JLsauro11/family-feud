@@ -73,4 +73,28 @@ test('setup has no raw question editors and submits settings only',()=>{
  assert(js.includes("mutate('configure_generate',data)"));
  assert(js.includes("data={names:[fd.get('team0'),fd.get('team1')],settings}"));
 });
+test('host setup shows all generated questions and answers in a compact read-only preview',()=>{
+ const src=js.slice(js.indexOf('function setup(s)'),js.indexOf('function controls(s)'));
+ const render=new Function('esc',src+'\nreturn setup;')(esc);
+ const rounds=Array.from({length:5},(_,i)=>({question:'Regular '+(i+1)+' <sample>',answers:[{text:'R'+i+' answer & more',points:60},{text:'R'+i+' other',points:40}]}));
+ const fastQuestions=Array.from({length:5},(_,i)=>({question:'Fast '+(i+1),answers:[{text:'F'+i+' answer',points:70},{text:'F'+i+' other',points:30}]}));
+ const config={names:['Alpha','Beta'],settings:{target:300,answerSeconds:20,stealSeconds:15,fast1Seconds:20,fast2Seconds:25,fastTarget:200,stealExtra:false},rounds,fastQuestions,questionSource:'bank'};
+ const markup=render(config);
+ assert(markup.includes('View Questions &amp; Answers'));
+ assert(markup.includes('Sudden Death'));
+ assert(markup.includes('Private host preview'));
+ assert.equal(count(markup,/class="preview-question"/g),10);
+ assert.equal(count(markup,/class="preview-answers"/g),10);
+ for(const q of [...rounds,...fastQuestions]){
+    assert(markup.includes(esc(q.question)));
+    for(const a of q.answers)assert(markup.includes('<span>'+esc(a.text)+'</span><strong>'+a.points+'</strong>'));
+ }
+ assert(markup.includes('class="preview-count">10'));
+ assert(!markup.includes('<sample>'));
+ assert(!/textarea|name="rounds"|name="fastQuestions"/.test(markup));
+ assert(js.includes("const previewOpen=app.querySelector('#question-preview')?.open===true"));
+ assert(js.includes("if(details)details.open=true"));
+ const newer=render({...config,rounds:[{question:'Replacement set',answers:[{text:'Replacement answer',points:100}]}]});
+ assert(newer.includes('Replacement set')&&!newer.includes('Regular 1 &lt;sample&gt;'));
+});
 console.log('All '+n+' UI checks passed.');
