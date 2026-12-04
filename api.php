@@ -333,7 +333,7 @@ try {
     $configFile=__DIR__.'/config.local.php';
     if(!is_file($configFile)) fail('Server setup required. See README.md.',503);
     $cfg=require $configFile;
-    if(!is_array($cfg)||!is_string($cfg['dsn']??null)||!is_string($cfg['user']??null)||!is_string($cfg['password']??null)||!is_string($cfg['admin_password']??null)||strlen($cfg['admin_password'])<16||$cfg['admin_password']==='REPLACE_WITH_A_LONG_RANDOM_PASSWORD') fail('Configure database and a unique admin password (16+ characters).',503);
+    if(!is_array($cfg)||!is_string($cfg['dsn']??null)||!is_string($cfg['user']??null)||!is_string($cfg['password']??null)) fail('Configure the database connection.',503);
     $pdo=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
     $method=$_SERVER['REQUEST_METHOD'];$b=[];
     if($method==='POST'){
@@ -348,10 +348,8 @@ try {
     $code=strtoupper(trim($rawCode));
     if(in_array($action,['create','recover'],true)){
         if($method!=='POST')fail('POST required.',405);
-        $pass=$b['password']??null;
-        if(!is_string($pass)||!hash_equals($cfg['admin_password'],$pass)){
-            session_write_close();usleep(400000);fail('Incorrect admin password.',403);
-        }
+        // Creating a new game grants host rights only to this browser's session.
+        // A public audience code never grants rights to an existing game.
         if($action==='create'){
             $names=$b['names']??['Team A','Team B'];
             insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two team names required.');
@@ -362,8 +360,8 @@ try {
                 $stmt=$pdo->prepare('INSERT INTO feud_games(code,state) VALUES (?,?)');
                 $stmt->execute([$code,$payload]);
             } catch(PDOException $e) {
-                // Initialize the schema only after successful administrator authentication,
-                // and only if the table does not already exist. Never overwrite existing data.
+                // Initialize the schema only if the table does not already exist.
+                // Never overwrite existing data.
                 if((int)($e->errorInfo[1]??0)!==1146 && (string)$e->getCode()!=='42S02') throw $e;
                 $pdo->exec("CREATE TABLE IF NOT EXISTS feud_games (
                     code CHAR(10) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
@@ -375,9 +373,23 @@ try {
             }
         }else{
             insist(preg_match('/^[A-F0-9]{10}$/D',$code)===1,'Invalid game code.');
+            // Existing host sessions resume without a password. Other browsers
+            // must prove admin access using the optional configured recovery password.
+            if(empty($_SESSION['host'][$code])){
+                $pass=$b['password']??null;
+                $admin=$cfg['admin_password']??null;
+                if(!is_string($admin)||strlen($admin)<16||$admin==='REPLACE_WITH_A_LONG_RANDOM_PASSWORD'||!is_string($pass)||!hash_equals($admin,$pass)){
+                    session_write_close();usleep(400000);
+                    fail('Use the original host browser, or open the optional recovery section and enter the configured admin password.',403);
+                }
+            }
             $stmt=$pdo->prepare('SELECT code FROM feud_games WHERE code=?');$stmt->execute([$code]);if(!$stmt->fetchColumn())fail('Game not found.',404);
         }
-        session_regenerate_id(true);$_SESSION['host'][$code]=true;session_write_close();send(['code'=>$code]);
+        if(empty($_SESSION['host'][$code])){
+            if(!session_regenerate_id(true))fail('Unable to secure host session. Please try again.',503);
+            $_SESSION['host'][$code]=true;
+        }
+        session_write_close();send(['code'=>$code]);
     }
     if(!preg_match('/^[A-F0-9]{10}$/D',$code))fail('Invalid game code.');
     $host=!empty($_SESSION['host'][$code]);session_write_close();
