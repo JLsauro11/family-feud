@@ -176,7 +176,7 @@ function shareLinks(s){
 }
 function setup(s){
     const field=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" required name="'+key+'" value="'+s.settings[key]+'"></label>';
-    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="notice"><strong>Question editor.</strong> Tagalog sample questions are included. Sample survey points are fictional. Keep exactly 5 regular questions (four rounds + sudden death) and 5 Fast Money questions. Enter answers as text and points; each question totals at most 100. Highest points are automatically ranked first.</div><label>Regular rounds / JSON<textarea name="rounds" rows="13" required spellcheck="false">'+esc(JSON.stringify(s.rounds,null,2))+'</textarea></label><label>Fast Money / JSON<textarea name="fastQuestions" rows="13" required spellcheck="false">'+esc(JSON.stringify(s.fastQuestions,null,2))+'</textarea></label><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
+    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
 }
 function controls(s){
     let html='';
@@ -385,8 +385,8 @@ document.addEventListener('submit',async e=>{
             const fd=new FormData(f),settings={};
             for(const k of ['target','answerSeconds','stealSeconds','fast1Seconds','fast2Seconds','fastTarget'])settings[k]=Number(fd.get(k));
             settings.stealExtra=fd.has('stealExtra');
-            data={names:[fd.get('team0'),fd.get('team1')],rounds:JSON.parse(fd.get('rounds')),fastQuestions:JSON.parse(fd.get('fastQuestions')),settings};
-        }catch{toast('Invalid JSON in the question editor. Check brackets, commas and quotes.',true);return;}
+            data={names:[fd.get('team0'),fd.get('team1')],settings};
+        }catch{toast('Unable to read game settings. Please try again.',true);return;}
         if(await mutate(start?'configure_start':'configure',data))toast(start?'Game started.':'Configuration saved.');return;
     }
     const fd=new FormData(f);
