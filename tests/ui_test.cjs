@@ -81,6 +81,8 @@ test('host setup shows all generated questions and answers in a compact read-onl
  const config={names:['Alpha','Beta'],settings:{target:300,answerSeconds:20,stealSeconds:15,fast1Seconds:20,fast2Seconds:25,fastTarget:200,stealExtra:false},rounds,fastQuestions,questionSource:'bank'};
  const markup=render(config);
  assert(markup.includes('View Questions &amp; Answers'));
+ assert(markup.includes('class="question-preview" open'));
+ assert(markup.includes('Question Preview v2'));
  assert(markup.includes('Sudden Death'));
  assert(markup.includes('Private host preview'));
  assert.equal(count(markup,/class="preview-question"/g),10);
@@ -92,7 +94,7 @@ test('host setup shows all generated questions and answers in a compact read-onl
  assert(markup.includes('class="preview-count">10'));
  assert(!markup.includes('<sample>'));
  assert(!/textarea|name="rounds"|name="fastQuestions"/.test(markup));
- assert(js.includes("const previewOpen=app.querySelector('#question-preview')?.open===true"));
+ assert(js.includes("const previewOpen=app.querySelector('#question-preview')?.open??true"));
  assert(js.includes("if(details)details.open=true"));
  const newer=render({...config,rounds:[{question:'Replacement set',answers:[{text:'Replacement answer',points:100}]}]});
  assert(newer.includes('Replacement set')&&!newer.includes('Regular 1 &lt;sample&gt;'));
