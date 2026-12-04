@@ -76,3 +76,17 @@ Run the engine regression suite with `php tests/game_test.php` and the frontend 
 ## Adaptive answer board
 
 The audience always uses ten equal slots in two columns of five rows, filled down the left first, then down the right. For five or fewer answers, the right column remains completely blank. With six or more, the sixth and later answers fill the right column from the top. Unused slots are blank and inert; setup displays ten blank slots. The layout does not change as answers are revealed. Rank badges stay removed, point values and grayscale review tiles remain, and host controls and scoring are unchanged. The existing regular-question limit is still eight real answers; the stage can render up to ten slots.
+
+
+## Random questions for new games
+
+Every new game automatically selects five regular/sudden-death questions and five Fast Money questions from a 50-question Filipino bank. The previous game's questions are avoided in the same browser session when possible. Existing games retain their saved questions. Answer scores are illustrative, not actual survey data.
+
+Optional live AI: enable PHP cURL and add the following to your existing server-only config.local.php array (do not replace database settings):
+
+- ai_questions_enabled => true
+- openai_api_key => your API key
+- openai_model => gpt-4o-mini
+- ai_cooldown_seconds => 300
+
+API billing is separate from ChatGPT. Public game creation can spend API credits when enabled; restrict access at hosting level and set project spending/rate controls. A server-local cooldown limits generation attempts; requests time out after eight seconds and invalid responses or cooldowns use the offline bank. Never put a real API key in GitHub or browser JavaScript. AI is disabled by default. Repeated questions across different browsers or after several games remain possible.
