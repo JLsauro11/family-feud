@@ -11,7 +11,7 @@ function begin(int $round=0): array {$s=fresh(['Alpha','Beta']);startRound($s,$r
 function playing(int $round=0,bool $pass=false): array {$s=begin($round);action($s,'manual_buzz',['team'=>0]);action($s,'answer',['index'=>0]);action($s,'choose',['choice'=>$pass?'pass':'play']);return $s;}
 $s=fresh(['Alpha','Beta']);ok($s['phase']==='setup'&&$s['scores']===[0,0],'fresh game');
 $bank=feudQuestionBank();
-ok(count($bank['rounds'])===25&&count($bank['fast'])===25,'50 question bank entries');
+ok(count($bank['rounds'])===50&&count($bank['fast'])===50,'100 question bank entries');
 foreach(['rounds','fast'] as $type)foreach($bank[$type] as $entry)validateQuestions([$entry],1,$type==='fast');
 $first=randomizedQuestions();
 $recent=array_map(fn($q)=>questionKey($q['question']),array_merge($first['rounds'],$first['fast']));
@@ -19,6 +19,20 @@ $second=randomizedQuestions($recent);
 $next=array_map(fn($q)=>questionKey($q['question']),array_merge($second['rounds'],$second['fast']));
 ok(count(array_unique($next))===10&&!array_intersect($recent,$next),'next game avoids previous questions');
 ok(generatedQuestions([],[])===null,'AI disabled by default');
+$used=[];
+for($gameNo=0;$gameNo<10;$gameNo++){
+    $set=randomizedQuestions($used);
+    $keys=questionSetKeys(['rounds'=>$set['rounds'],'fastQuestions'=>$set['fast']]);
+    ok(count($keys)===10&&count(array_unique($keys))===10&&!array_intersect($used,$keys),'game '.($gameNo+1).' has ten unused questions');
+    $used=array_merge($used,$keys);
+}
+ok(count(array_unique($used))===100,'entire offline bank used once');
+reject(fn()=>randomizedQuestions($used),'exhausted bank refuses to recycle questions');
+$draft=randomizedQuestions();
+$draftKeys=questionSetKeys(['rounds'=>$draft['rounds'],'fastQuestions'=>$draft['fast']]);
+$another=randomizedQuestions([],$draftKeys);
+ok(!array_intersect($draftKeys,questionSetKeys(['rounds'=>$another['rounds'],'fastQuestions'=>$another['fast']])),'unstarted drafts avoided when alternatives exist');
+ok(questionKey(' MAGBANGGIT ng Bagay?! ')===questionKey('Magbanggit ng bagay'),'history key normalizes case and punctuation');
 $reroll=fresh(['Alpha','Beta']);
 $previous=array_map(fn($q)=>questionKey($q['question']),array_merge($reroll['rounds'],$reroll['fastQuestions']));
 $settings=$reroll['settings'];$settings['answerSeconds']=10;
