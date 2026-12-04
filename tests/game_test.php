@@ -10,6 +10,15 @@ function action(array &$s,string $a,array $b=[]): void {$old=$s;unset($old['undo
 function begin(int $round=0): array {$s=fresh(['Alpha','Beta']);startRound($s,$round);return $s;}
 function playing(int $round=0,bool $pass=false): array {$s=begin($round);action($s,'manual_buzz',['team'=>0]);action($s,'answer',['index'=>0]);action($s,'choose',['choice'=>$pass?'pass':'play']);return $s;}
 $s=fresh(['Alpha','Beta']);ok($s['phase']==='setup'&&$s['scores']===[0,0],'fresh game');
+$bank=feudQuestionBank();
+ok(count($bank['rounds'])===25&&count($bank['fast'])===25,'50 question bank entries');
+foreach(['rounds','fast'] as $type)foreach($bank[$type] as $entry)validateQuestions([$entry],1,$type==='fast');
+$first=randomizedQuestions();
+$recent=array_map(fn($q)=>questionKey($q['question']),array_merge($first['rounds'],$first['fast']));
+$second=randomizedQuestions($recent);
+$next=array_map(fn($q)=>questionKey($q['question']),array_merge($second['rounds'],$second['fast']));
+ok(count(array_unique($next))===10&&!array_intersect($recent,$next),'next game avoids previous questions');
+ok(generatedQuestions([],[])===null,'AI disabled by default');
 $q=samples();ok(count(validateQuestions($q['rounds'],5))===5&&count(validateQuestions($q['fast'],5,true))===5,'default question validation');
 $bad=$q['rounds'];$bad[0]['answers'][1]['text']=$bad[0]['answers'][0]['text'];reject(fn()=>validateQuestions($bad,5),'duplicate answers rejected');
 $bad=$q['rounds'];$bad[0]['answers'][0]['points']=100;reject(fn()=>validateQuestions($bad,5),'over 100 survey points rejected');
