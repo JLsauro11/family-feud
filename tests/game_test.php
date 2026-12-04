@@ -14,6 +14,15 @@ $q=samples();ok(count(validateQuestions($q['rounds'],5))===5&&count(validateQues
 $bad=$q['rounds'];$bad[0]['answers'][1]['text']=$bad[0]['answers'][0]['text'];reject(fn()=>validateQuestions($bad,5),'duplicate answers rejected');
 $bad=$q['rounds'];$bad[0]['answers'][0]['points']=100;reject(fn()=>validateQuestions($bad,5),'over 100 survey points rejected');
 $bad=$q['rounds'];$bad[0]['answers'][0]['points']='35';reject(fn()=>validateQuestions($bad,5),'noninteger points rejected');
+$preserved=fresh(['Alpha','Beta']);
+$preserved['rounds'][0]['question']='Previously customized regular question';
+$preserved['fastQuestions'][0]['question']='Previously customized fast question';
+$before=[$preserved['rounds'],$preserved['fastQuestions']];
+$minimal=['names'=>['A','B'],'settings'=>$preserved['settings']];
+action($preserved,'configure',$minimal);
+ok([$preserved['rounds'],$preserved['fastQuestions']]===$before,'settings-only save preserves both question sets');
+action($preserved,'configure_start',$minimal);
+ok($preserved['phase']==='faceoff'&&[$preserved['rounds'],$preserved['fastQuestions']]===$before,'settings-only start preserves both question sets');
 $config=['names'=>['A','B'],'rounds'=>$q['rounds'],'fastQuestions'=>$q['fast'],'settings'=>$s['settings']];
 action($s,'configure_start',$config);ok($s['phase']==='faceoff'&&$s['deadline']===null,'atomic configure and start');
 reject(fn()=>hostAction($s,'configure',$config),'cannot reconfigure live game');
