@@ -67,6 +67,10 @@ test('setup has no raw question editors and submits settings only',()=>{
  const markup=new Function('esc',source+'\nreturn setup;')(esc)({names:['Alpha','Beta'],settings:{target:300,answerSeconds:20,stealSeconds:15,fast1Seconds:20,fast2Seconds:25,fastTarget:200,stealExtra:false}});
  assert(!/textarea|Regular rounds \/ JSON|Fast Money \/ JSON/.test(markup));
  assert(markup.includes('Save &amp; start game'));
+ assert(markup.includes('name="generate"'));
+ assert(markup.includes('Generate Random Questions'));
+ assert(markup.includes('Questions ready'));
+ assert(js.includes("mutate('configure_generate',data)"));
  assert(js.includes("data={names:[fd.get('team0'),fd.get('team1')],settings}"));
 });
 console.log('All '+n+' UI checks passed.');
