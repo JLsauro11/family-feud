@@ -82,7 +82,8 @@ test('host setup shows all generated questions and answers in a compact read-onl
  const markup=render(config);
  assert(markup.includes('View Questions &amp; Answers'));
  assert(markup.includes('class="question-preview" open'));
- assert(markup.includes('Question Preview v2'));
+ assert(markup.includes('Question Preview v3'));
+ assert(markup.includes('permanently marks all ten questions as used'));
  assert(markup.includes('Sudden Death'));
  assert(markup.includes('Private host preview'));
  assert.equal(count(markup,/class="preview-question"/g),10);
