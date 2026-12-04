@@ -220,7 +220,7 @@ function renderDisplay(s){
 }
 function renderLobby(){
     connection(true,'Game lobby');
-    app.innerHTML='<div class="lobby"><section class="hero"><div class="eyebrow">Live event edition</div><h1><span class="hero-rs8">RS8</span> Family <span>Feud</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session, ikonekta ang LED wall, at gamitin ang inyong external buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">EXTERNAL BUZZER</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><button type="submit" class="gold">Create game</button></form><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><details><summary class="muted">Recover on another device (optional)</summary><label>Recovery password<input type="password" name="password" autocomplete="current-password"></label></details><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
+    app.innerHTML='<div class="lobby"><section class="hero"><div class="eyebrow">Live event edition</div><h1><span class="hero-rs8">RS8</span> Family <span>Feud</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session, ikonekta ang LED wall, at gamitin ang inyong external buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">EXTERNAL BUZZER</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><button type="submit" class="gold">Create game</button></form><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><button type="submit" class="ghost">Resume game</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
 }
 let lastTimerDeadline=null,timeoutSoundFor=null,lastPopupId=null,popupTimeout=null;
 function hideStrikePopup(){
@@ -327,7 +327,7 @@ let pollRunning=false,terminalError=false;
 function sessionError(e){
     terminalError=true;state=null;
     connection(false,e.status===403?'Host session expired':'Game unavailable');
-    app.innerHTML='<section class="card"><h2>Unable to open game</h2><p>'+esc(e.message)+'</p><a href="index.php">Return to lobby / recover game ↗</a></section>';
+    app.innerHTML='<section class="card"><h2>Unable to open game</h2><p>'+esc(e.message)+'</p><a href="index.php">Return to lobby ↗</a></section>';
 }
 async function refresh(){
     if(busy||pollRunning||terminalError)return;
@@ -393,7 +393,7 @@ document.addEventListener('submit',async e=>{
     busy=true;syncControls();try{
         const body={};
         if(f.id==='create')body.names=[fd.get('team0'),fd.get('team1')];
-        else {body.code=String(fd.get('gameCode')).toUpperCase();if(fd.get('password'))body.password=fd.get('password');}
+        else body.code=String(fd.get('gameCode')).toUpperCase();
         const result=await api(f.id,body);
         location.href='index.php?'+new URLSearchParams({view:'host',code:result.code});
     }catch(err){toast(err.message,true);}finally{busy=false;syncControls();}
