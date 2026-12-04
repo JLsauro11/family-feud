@@ -70,6 +70,60 @@ function samples(): array {
       ]
     ];
 }
+require_once __DIR__.'/question_bank.php';
+function questionKey(string $text): string {
+    return strtolower(trim(preg_replace('/[^\p{L}\p{N}]+/u',' ',$text)??$text));
+}
+function randomizedQuestions(array $recent=[]): array {
+    $bank=feudQuestionBank();$out=[];$used=[];
+    foreach(['rounds','fast'] as $type){
+        $pool=$bank[$type];shuffle($pool);
+        usort($pool,fn($a,$b)=>(int)in_array(questionKey($a['question']),$recent,true)<=>(int)in_array(questionKey($b['question']),$recent,true));
+        $selected=[];
+        foreach($pool as $q){
+            $key=questionKey($q['question']);
+            if(isset($used[$key]))continue;
+            $used[$key]=true;$selected[]=$q;if(count($selected)===5)break;
+        }
+        $out[$type]=validateQuestions($selected,5,$type==='fast');
+    }
+    return $out;
+}
+function generatedQuestions(array $cfg,array $recent): ?array {
+    // Public game creation never incurs API costs unless the server owner opts in.
+    $key=$cfg['openai_api_key']??'';
+    if(($cfg['ai_questions_enabled']??false)!==true||!is_string($key)||$key===''||!function_exists('curl_init'))return null;
+    // Global per-server cooldown prevents rapid public requests from spending API credits.
+    $lock=@fopen(sys_get_temp_dir().'/feud-ai-'.hash('sha256',__DIR__).'.lock','c+');
+    if(!$lock)return null;
+    try {
+        if(!flock($lock,LOCK_EX|LOCK_NB))return null;
+        rewind($lock);$last=(int)stream_get_contents($lock);
+        $cooldown=max(60,(int)($cfg['ai_cooldown_seconds']??300));
+        if(time()-$last<$cooldown)return null;
+        ftruncate($lock,0);rewind($lock);fwrite($lock,(string)time());fflush($lock);
+        $prompt='Create a family-friendly Filipino Family Feud game with exactly five regular survey-style questions (the fifth is sudden death) and five distinct Fast Money questions. All questions and answers in natural Tagalog or common Filipino English. Mix daily life, food, work, family, travel and occasional motorcycle topics. Avoid controversial, personal, or adult topics. Give 4–6 distinct plausible answers per question with positive integer illustrative popularity points summing to exactly 100; no tie for top answer. These are fictional estimates, not actual survey results. Return only a JSON object {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[...]}. Avoid these normalized recent question texts: '.json_encode(array_slice($recent,0,10),JSON_UNESCAPED_UNICODE);
+        $body=['model'=>(string)($cfg['openai_model']??'gpt-4o-mini'),'messages'=>[['role'=>'system','content'=>'Return valid JSON only. Create safe Filipino survey game questions.'],['role'=>'user','content'=>$prompt]],'response_format'=>['type'=>'json_object'],'max_completion_tokens'=>3000];
+        $ch=curl_init('https://api.openai.com/v1/chat/completions');
+        if(!$ch)return null;
+        try {
+            curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>8,CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$key],CURLOPT_POSTFIELDS=>json_encode($body,JSON_THROW_ON_ERROR)]);
+            $raw=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
+        }finally{curl_close($ch);}
+        if(!is_string($raw)||$status!==200)return null;
+        $res=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+        $data=json_decode($res['choices'][0]['message']['content']??'',true,64,JSON_THROW_ON_ERROR);
+        $out=['rounds'=>validateQuestions($data['rounds']??null,5),'fast'=>validateQuestions($data['fast']??null,5,true)];
+        $seen=array_fill_keys($recent,true);
+        foreach(array_merge($out['rounds'],$out['fast']) as $q){
+            $id=questionKey($q['question']);if(isset($seen[$id])||$id==='')return null;$seen[$id]=true;
+            $points=array_column($q['answers'],'points');
+            if(array_sum($points)!==100||$points[0]<=$points[1])return null;
+        }
+        return $out;
+    }catch(Throwable $e){return null;}
+    finally{flock($lock,LOCK_UN);fclose($lock);}
+}
 function translateLegacySamples(array &$s): void {
     // Translate only exact, unchanged original examples. Preserve answer order,
     // revealed indexes, scores, saved game history, and all custom questions.
@@ -357,6 +411,11 @@ try {
             $names=$b['names']??['Team A','Team B'];
             insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two team names required.');
             $s=fresh([cleanText($names[0]??null,80),cleanText($names[1]??null,80)]);
+            $recent=is_array($_SESSION['recent_questions']??null)?$_SESSION['recent_questions']:[];
+            $questions=generatedQuestions($cfg,$recent)??randomizedQuestions($recent);
+            $s['rounds']=$questions['rounds'];$s['fastQuestions']=$questions['fast'];
+            $newRecent=array_map(fn($q)=>questionKey($q['question']),array_merge($s['rounds'],$s['fastQuestions']));
+
             $code=strtoupper(bin2hex(random_bytes(5)));
             $payload=json_encode($s,JSON_THROW_ON_ERROR);
             try {
@@ -392,6 +451,7 @@ try {
             if(!session_regenerate_id(true))fail('Unable to secure host session. Please try again.',503);
             $_SESSION['host'][$code]=true;
         }
+        if(isset($newRecent))$_SESSION['recent_questions']=$newRecent;
         session_write_close();send(['code'=>$code]);
     }
     if(!preg_match('/^[A-F0-9]{10}$/D',$code))fail('Invalid game code.');
