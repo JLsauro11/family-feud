@@ -81,8 +81,39 @@ function usedQuestionKeys(PDO $pdo): array {
     $stmt->execute([str_repeat('0',64)]);
     return $stmt->fetchAll(PDO::FETCH_COLUMN);
 }
+// Passwordless reset is an explicit server-owner opt-in for a restricted test site.
+function questionHistoryResetAccess(array $cfg,mixed $password=null): string {
+    $mode=$cfg['question_history_reset_mode']??'admin';
+    if($mode==='testing')return 'allowed';
+    if($mode!=='admin')return 'disabled';
+    $admin=$cfg['admin_password']??null;
+    if(!is_string($admin)||strlen($admin)<16||$admin==='REPLACE_WITH_A_LONG_RANDOM_PASSWORD')return 'unconfigured';
+    if(!is_string($password)||$password==='')return 'password_required';
+    return hash_equals($admin,$password)?'allowed':'password_invalid';
+}
+function lockQuestionHistory(PDO $pdo): void {
+    if(!$pdo->inTransaction())throw new LogicException('History lock requires a transaction.');
+    $stmt=$pdo->prepare('SELECT question_key FROM feud_question_history WHERE question_key=? FOR UPDATE');
+    $stmt->execute([str_repeat('0',64)]);
+    if($stmt->fetchColumn()===false)throw new RuntimeException('Question history migration marker missing.');
+}
+function resetQuestionHistory(PDO $pdo): int {
+    ensureQuestionHistory($pdo);
+    $pdo->beginTransaction();
+    try{
+        // Serialize resets with game starts. Never remove the migration marker:
+        // previously played games must not be backfilled after a deliberate reset.
+        lockQuestionHistory($pdo);
+        $stmt=$pdo->prepare('DELETE FROM feud_question_history WHERE question_key<>?');
+        $stmt->execute([str_repeat('0',64)]);
+        $count=$stmt->rowCount();
+        $pdo->commit();
+        return $count;
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+}
 function reserveStartedQuestions(PDO $pdo,string $code,array $s): void {
     if(!$pdo->inTransaction())throw new LogicException('Question history must be saved with the game start.');
+    lockQuestionHistory($pdo);
     $keys=questionSetKeys($s);
     insist(count($keys)===10&&count(array_unique($keys))===10,'The selected set must contain ten distinct questions. Generate Random Questions before starting.');
     // Consistent insertion order reduces deadlocks on overlapping sets.
