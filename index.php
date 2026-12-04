@@ -13,7 +13,7 @@ header('Cache-Control: no-cache');
 <title>RS8 Family Feud | Live Game</title>
 <link rel="stylesheet" href="assets/style.css?v=<?= (int) filemtime(__DIR__ . '/assets/style.css') ?>">
 <link rel="stylesheet" href="assets/showtime.css?v=<?= (int) filemtime(__DIR__ . '/assets/showtime.css') ?>">
-<script defer src="assets/app.js?v=<?= (int) filemtime(__DIR__ . '/assets/app.js') ?>"></script>
+<script defer src="assets/app.js?v=<?= substr(hash_file('sha256', __DIR__ . '/assets/app.js'), 0, 16) ?>"></script>
 </head><body>
 <header id="top"><a class="brand" href="index.php"><span class="brand-wordmark">RS8 <span>Family</span> <b>Feud</b></span></a><div class="top-actions"><span id="connection" class="connection">Connecting…</span><button id="sound" class="ghost" type="button">Sound: Off</button><label class="volume-control" for="volume">Volume <input id="volume" type="range" min="0" max="100" value="90" aria-label="Sound volume"><output id="volume-value" for="volume">90%</output></label><button id="fullscreen" class="ghost" type="button">Fullscreen</button></div></header>
 <main id="app" aria-live="off" data-sounds="<?= htmlspecialchars(json_encode(array_values(array_filter(['buzz','correct','top','wrong','strike3','round','round_win','winner','fast_start','fast_result','jackpot','time','countdown','steal'], fn($name)=>is_file(__DIR__.'/assets/sounds/'.$name.'.mp3')))), ENT_QUOTES, 'UTF-8') ?>"><section class="loading"><h1>RS8 Family Feud</h1><p>Loading game…</p></section></main>
