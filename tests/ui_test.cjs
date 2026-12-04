@@ -115,7 +115,7 @@ test('reset button is available in lobby even without a game',()=>{
  assert(js.includes("result.reset!==true||!Number.isInteger(result.cleared)"));
 });
 test('custom correct and wrong clips cover answer variants without overlapping',()=>{
- const mapping=js.slice(js.indexOf('const answerSample='),js.indexOf('let lastCountdown='));
+ const mapping=js.split('\n').find(line=>line.startsWith('const answerSample='))+'\n';
  const functions=js.slice(js.indexOf('function stopAnswerSound()'),js.indexOf('function roundWinSoundAfter('));
  const correct={duration:3.3},wrong={duration:.86},played=[];
  const mockAudio={state:'running',createBufferSource(){const src={buffer:null,connect(){},disconnect(){},start(){played.push(src);},stop(){src.stopped=true;}};return src;}};
