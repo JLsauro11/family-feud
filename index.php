@@ -4,15 +4,17 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: SAMEORIGIN');
 header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
-header('Cache-Control: no-cache');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 ?><!doctype html>
 <html lang="fil"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080809">
 <title>RS8 Family Feud | Live Game</title>
-<link rel="stylesheet" href="assets/style.css?v=<?= (int) filemtime(__DIR__ . '/assets/style.css') ?>">
-<link rel="stylesheet" href="assets/showtime.css?v=<?= (int) filemtime(__DIR__ . '/assets/showtime.css') ?>">
+<link rel="stylesheet" href="assets/style.css?v=<?= substr(hash_file('sha256', __DIR__ . '/assets/style.css'), 0, 16) ?>">
+<link rel="stylesheet" href="assets/showtime.css?v=<?= substr(hash_file('sha256', __DIR__ . '/assets/showtime.css'), 0, 16) ?>">
 <script defer src="assets/app.js?v=<?= substr(hash_file('sha256', __DIR__ . '/assets/app.js'), 0, 16) ?>"></script>
 </head><body>
 <header id="top"><a class="brand" href="index.php"><span class="brand-wordmark">RS8 <span>Family</span> <b>Feud</b></span></a><div class="top-actions"><span id="connection" class="connection">Connecting…</span><button id="sound" class="ghost" type="button">Sound: Off</button><label class="volume-control" for="volume">Volume <input id="volume" type="range" min="0" max="100" value="90" aria-label="Sound volume"><output id="volume-value" for="volume">90%</output></label><button id="fullscreen" class="ghost" type="button">Fullscreen</button></div></header>
