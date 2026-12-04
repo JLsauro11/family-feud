@@ -71,20 +71,25 @@ function samples(): array {
     ];
 }
 require_once __DIR__.'/question_bank.php';
+require_once __DIR__.'/question_history.php';
 function questionKey(string $text): string {
-    return strtolower(trim(preg_replace('/[^\p{L}\p{N}]+/u',' ',$text)??$text));
+    $normalized=trim(preg_replace('/[^\p{L}\p{N}]+/u',' ',$text)??$text);
+    return function_exists('mb_strtolower')?mb_strtolower($normalized,'UTF-8'):strtolower($normalized);
 }
-function randomizedQuestions(array $recent=[]): array {
-    $bank=feudQuestionBank();$out=[];$used=[];
+function randomizedQuestions(array $recent=[],array $avoid=[]): array {
+    $bank=feudQuestionBank();$out=[];
+    // Started questions are always excluded; unstarted previews are only a preference.
+    $used=array_fill_keys($recent,true);$draft=array_fill_keys($avoid,true);
     foreach(['rounds','fast'] as $type){
         $pool=$bank[$type];shuffle($pool);
-        usort($pool,fn($a,$b)=>(int)in_array(questionKey($a['question']),$recent,true)<=>(int)in_array(questionKey($b['question']),$recent,true));
+        usort($pool,fn($a,$b)=>(int)isset($draft[questionKey($a['question'])])<=>(int)isset($draft[questionKey($b['question'])]));
         $selected=[];
         foreach($pool as $q){
             $key=questionKey($q['question']);
             if(isset($used[$key]))continue;
             $used[$key]=true;$selected[]=$q;if(count($selected)===5)break;
         }
+        insist(count($selected)===5,'Not enough unused questions to build a complete game. Add new questions to the bank or enable live AI and try again. Used questions will not be recycled.');
         $out[$type]=validateQuestions($selected,5,$type==='fast');
     }
     return $out;
@@ -102,7 +107,7 @@ function generatedQuestions(array $cfg,array $recent): ?array {
         $cooldown=max(60,(int)($cfg['ai_cooldown_seconds']??300));
         if(time()-$last<$cooldown)return null;
         ftruncate($lock,0);rewind($lock);fwrite($lock,(string)time());fflush($lock);
-        $prompt='Create a family-friendly Filipino Family Feud game with exactly five regular survey-style questions (the fifth is sudden death) and five distinct Fast Money questions. All questions and answers in natural Tagalog or common Filipino English. Mix daily life, food, work, family, travel and occasional motorcycle topics. Avoid controversial, personal, or adult topics. Give 4–6 distinct plausible answers per question with positive integer illustrative popularity points summing to exactly 100; no tie for top answer. These are fictional estimates, not actual survey results. Return only a JSON object {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[...]}. Avoid these normalized recent question texts: '.json_encode(array_slice($recent,0,10),JSON_UNESCAPED_UNICODE);
+        $prompt='Create a family-friendly Filipino Family Feud game with exactly five regular survey-style questions (the fifth is sudden death) and five distinct Fast Money questions. All questions and answers in natural Tagalog or common Filipino English. Mix daily life, food, work, family, travel and occasional motorcycle topics. Avoid controversial, personal, or adult topics. Give 4–6 distinct plausible answers per question with positive integer illustrative popularity points summing to exactly 100; no tie for top answer. These are fictional estimates, not actual survey results. Return only a JSON object {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[...]}. Avoid these normalized recent question texts: '.json_encode(array_slice($recent,0,100),JSON_UNESCAPED_UNICODE);
         $body=['model'=>(string)($cfg['openai_model']??'gpt-4o-mini'),'messages'=>[['role'=>'system','content'=>'Return valid JSON only. Create safe Filipino survey game questions.'],['role'=>'user','content'=>$prompt]],'response_format'=>['type'=>'json_object'],'max_completion_tokens'=>3000];
         $ch=curl_init('https://api.openai.com/v1/chat/completions');
         if(!$ch)return null;
@@ -124,9 +129,9 @@ function generatedQuestions(array $cfg,array $recent): ?array {
     }catch(Throwable $e){return null;}
     finally{flock($lock,LOCK_UN);fclose($lock);}
 }
-function replaceQuestionSet(array &$s,array $cfg,array $recent=[]): void {
-    $ai=generatedQuestions($cfg,$recent);
-    $set=$ai??randomizedQuestions($recent);
+function replaceQuestionSet(array &$s,array $cfg,array $recent=[],array $avoid=[]): void {
+    $ai=generatedQuestions($cfg,array_values(array_unique(array_merge($avoid,$recent))));
+    $set=$ai??randomizedQuestions($recent,$avoid);
     $s['rounds']=$set['rounds'];$s['fastQuestions']=$set['fast'];
     $s['questionSource']=$ai!==null?'ai':'bank';
     $s['questionGeneration']=(int)($s['questionGeneration']??0)+1;
@@ -229,7 +234,7 @@ function fastScore(array $s,int $p): int {
     $sum=0;foreach($s['fastPicks'][$p] as $i=>$pick) if($pick!==null) $sum+=$s['fastQuestions'][$i]['answers'][$pick]['points'];
     return $sum;
 }
-function hostAction(array &$s,string $action,array $b,array $serverCfg=[]): void {
+function hostAction(array &$s,string $action,array $b,array $serverCfg=[],array $usedQuestions=[]): void {
     $phase=$s['phase'];
     switch($action){
       case 'configure':
@@ -250,8 +255,8 @@ function hostAction(array &$s,string $action,array $b,array $serverCfg=[]): void
             $s['settings'][$key]=intRange($cfg[$key]??null,$range[0],$range[1],$key);
         $s['settings']['stealExtra']=($cfg['stealExtra']??false)===true;$s['event']='none';
         if($action==='configure_generate'){
-            $recent=array_map(fn($q)=>questionKey($q['question']),array_merge($s['rounds'],$s['fastQuestions']));
-            replaceQuestionSet($s,$serverCfg,$recent);
+            $recent=questionSetKeys($s);
+            replaceQuestionSet($s,$serverCfg,$usedQuestions,$recent);
         }
         if($action==='configure_start')startRound($s,0);
         break;
@@ -425,9 +430,8 @@ try {
             $names=$b['names']??['Team A','Team B'];
             insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two team names required.');
             $s=fresh([cleanText($names[0]??null,80),cleanText($names[1]??null,80)]);
-            $recent=is_array($_SESSION['recent_questions']??null)?$_SESSION['recent_questions']:[];
-            replaceQuestionSet($s,$cfg,$recent);
-            $newRecent=array_map(fn($q)=>questionKey($q['question']),array_merge($s['rounds'],$s['fastQuestions']));
+            ensureQuestionHistory($pdo);
+            replaceQuestionSet($s,$cfg,usedQuestionKeys($pdo));
 
             $code=strtoupper(bin2hex(random_bytes(5)));
             $payload=json_encode($s,JSON_THROW_ON_ERROR);
@@ -464,8 +468,7 @@ try {
             if(!session_regenerate_id(true))fail('Unable to secure host session. Please try again.',503);
             $_SESSION['host'][$code]=true;
         }
-        if(isset($newRecent))$_SESSION['recent_questions']=$newRecent;
-        session_write_close();send(['code'=>$code]);
+         session_write_close();send(['code'=>$code]);
     }
     if(!preg_match('/^[A-F0-9]{10}$/D',$code))fail('Invalid game code.');
     $host=!empty($_SESSION['host'][$code]);session_write_close();
@@ -492,6 +495,8 @@ try {
     }
     if($action==='buzz')fail('Mobile buzzers are disabled. Use the external buzzer and host controls.',410);
     if(!$host)fail('Host login required.',403);
+    // Initialize/backfill outside the game transaction; never run schema DDL under a game lock.
+    if(in_array($action,['configure_generate','configure_start','start'],true))ensureQuestionHistory($pdo);
     $pdo->beginTransaction();
     $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=? FOR UPDATE');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
     if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
@@ -506,13 +511,18 @@ try {
     }
     // All game-changing actions require the authenticated host session.
     insist(($b['revision']??null)===$s['revision'],'Game changed. Refresh and try again.');
+    $starting=in_array($action,['configure_start','start'],true);
+    $usedQuestions=$action==='configure_generate'?usedQuestionKeys($pdo):[];
     if($action==='undo'){
         undoAction($s);
     }else{
         // Timer controls do not replace the last gameplay undo point.
         if($action==='timer')hostAction($s,$action,$b);
-        else{$old=$s;unset($old['undo']);unset($b['timeout']);hostAction($s,$action,$b,$action==='configure_generate'?$cfg:[]);$s['undo']=$old;}
+        else{$old=$s;unset($old['undo']);unset($b['timeout']);hostAction($s,$action,$b,$action==='configure_generate'?$cfg:[],$usedQuestions);$s['undo']=$old;}
     }
+    // Claim all ten questions atomically with the game start. A competing game
+    // using any of them rolls back in full; preview/save/undo never frees a claim.
+    if($starting)reserveStartedQuestions($pdo,$code,$s);
     $s['revision']++;
     storeState($pdo,$code,$s);$pdo->commit();
     send(publicView($s,true));
@@ -533,7 +543,7 @@ try {
         2002,2003,2005,2006,2013 => 'Database connection unavailable ('.$driver.'). Check the MySQL host and server availability.',
         1142,1143,1227 => 'Database permission denied ('.$driver.'). Grant the MySQL user SELECT, INSERT, UPDATE and CREATE permissions, or import database/schema.sql manually.',
         1146 => 'Game table missing (1146). Import database/schema.sql in phpMyAdmin, then create a game.',
-        1054,1136,1364 => 'Database schema mismatch ('.$driver.'). Check that feud_games matches database/schema.sql. Do not delete existing games.',
+        1054,1136,1364 => 'Database schema mismatch ('.$driver.'). Check that the game and question history tables match database/schema.sql. Do not delete existing games.',
         default => $sqlstate==='42S02'?'Game table missing. Import database/schema.sql in phpMyAdmin.':
             (str_contains(strtolower($e->getMessage()),'could not find driver')?'PDO MySQL driver is missing. Enable pdo_mysql in the PHP configuration.':'Database operation failed (SQLSTATE '.$sqlstate.', code '.$driver.'). Check the Hostinger PHP error log.')
     };
