@@ -43,6 +43,8 @@ async function api(action,data={}){
 }
 let master=null,limiter=null,volume=.9;
 const audioBuffers=new Map();
+let answerSource=null,answerAudioReady=null;
+const answerSample=name=>name==='top'||name==='correct'?'correct':name==='wrong'||name==='strike3'?'wrong':null;
 const soundNames=JSON.parse(app.dataset.sounds||'[]');
 let lastCountdown=-1,lastCountdownRevision=-1;
 const savedVolume=()=>{try{const v=localStorage.getItem('rs8-feud-volume');return v===null?90:Math.min(100,Math.max(0,Number(v)||0));}catch{return 90;}};
@@ -63,9 +65,13 @@ function initAudio(){
     limiter=audio.createDynamicsCompressor();
     limiter.threshold.value=-8;limiter.knee.value=8;limiter.ratio.value=12;limiter.attack.value=.003;limiter.release.value=.16;
     limiter.connect(master);master.connect(audio.destination);
-    for(const name of soundNames){
-        fetch('assets/sounds/'+encodeURIComponent(name)+'.mp3',{cache:'force-cache'}).then(r=>{if(!r.ok)throw Error('Audio unavailable');return r.arrayBuffer();}).then(b=>audio.decodeAudioData(b)).then(b=>audioBuffers.set(name,b)).catch(()=>{});
+    const loads=new Map();
+    // Try the two answer files even on a cached page where the server's file list is stale.
+    for(const name of new Set([...soundNames,'correct','wrong'])){
+        const load=fetch('assets/sounds/'+encodeURIComponent(name)+'.mp3',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Audio unavailable');return r.arrayBuffer();}).then(b=>audio.decodeAudioData(b)).then(b=>audioBuffers.set(name,b)).catch(()=>{});
+        loads.set(name,load);
     }
+    answerAudioReady=Promise.all([loads.get('correct'),loads.get('wrong')]);
 }
 function tone(freq,offset,duration,type='sine',peak=.32,endFreq=null){
     if(!sound||!audio||audio.state!=='running')return;
@@ -79,10 +85,22 @@ function tone(freq,offset,duration,type='sine',peak=.32,endFreq=null){
 function hit(offset=0){tone(135,offset,.22,'sawtooth',.42,78);tone(220,offset,.19,'square',.13,120);tone(58,offset,.20,'sine',.48,45);}
 function bell(freq=900,offset=0){tone(freq,offset,.34,'sine',.43);tone(freq*2.01,offset,.24,'sine',.16);tone(freq*3.02,offset,.10,'triangle',.07);}
 function fanfare(big=false){const notes=big?[392,523,659,784,1047]:[440,587,740,880];notes.forEach((f,i)=>{tone(f,i*.12,.34,'triangle',.30);tone(f/2,i*.12,.30,'sine',.18);});tone(big?131:147,.02,.46,'sine',.35);}
+function stopAnswerSound(){
+    const source=answerSource;answerSource=null;
+    if(source){try{source.stop();}catch{}}
+}
 function effect(name){
-    if(!sound||!audio||audio.state!=='running'||name==='none'||name==='undo')return;
-    const buffer=audioBuffers.get(name);
-    if(buffer){const source=audio.createBufferSource();source.buffer=buffer;source.connect(limiter);source.start();source.onended=()=>source.disconnect();return;}
+    if(!sound||!audio||audio.state!=='running'||name==='none'||name==='undo')return 0;
+    const sample=answerSample(name);
+    if(sample)stopAnswerSound();
+    const buffer=(sample&&audioBuffers.get(sample))||audioBuffers.get(name);
+    if(buffer){
+        const source=audio.createBufferSource();source.buffer=buffer;source.connect(limiter);
+        if(sample)answerSource=source;
+        source.onended=()=>{if(answerSource===source)answerSource=null;source.disconnect();};
+        source.start();
+        return Math.ceil(buffer.duration*1000);
+    }
     switch(name){
         case 'wrong':hit();break;
         case 'strike3':hit();hit(.32);hit(.64);break;
@@ -99,14 +117,26 @@ function effect(name){
         case 'countdown':tone(700,0,.09,'sine',.22);break;
         case 'time':tone(330,0,.22,'square',.13,220);tone(165,.18,.35,'sawtooth',.20,110);break;
     }
+    return 0;
+}
+function roundWinSoundAfter(delay,revision){
+    setTimeout(()=>{if(sound&&state?.revision===revision&&state.phase==='round_end')effect('round_win');},delay);
 }
 $('sound').addEventListener('click',async()=>{
+    const button=$('sound');button.disabled=true;
     try{
-        initAudio();await audio.resume();sound=!sound;
-        $('sound').textContent='Sound: '+(sound?'On':'Off');
-        $('sound').setAttribute('aria-pressed',String(sound));
-        if(sound)effect('correct');
+        if(sound){sound=false;stopAnswerSound();}
+        else{
+            initAudio();await audio.resume();
+            // Preload before the first answer so the selected MP3 takes priority.
+            await Promise.race([answerAudioReady||Promise.resolve(),new Promise(resolve=>setTimeout(resolve,3500))]);
+            sound=true;
+            if(!audioBuffers.has('correct')||!audioBuffers.has('wrong'))toast('Custom answer MP3 missing or not loaded. Built-in sounds remain available.',true);
+        }
+        button.textContent='Sound: '+(sound?'On':'Off');
+        button.setAttribute('aria-pressed',String(sound));
     }catch(e){toast(e.message||'Sound could not be enabled.',true);}
+    finally{button.disabled=false;}
 });
 $('fullscreen').addEventListener('click',async()=>{
     try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Use browser fullscreen mode.');}
@@ -319,16 +349,16 @@ function apply(next){
             if(next.serverNow-p.at<3000){
                 displayStrikePopup(next,p);
                 if(previous!==-1){
-                    effect(p.count===3?'strike3':'wrong');
-                    if(next.event==='round_win')setTimeout(()=>effect('round_win'),850);
+                    const duration=effect(p.count===3?'strike3':'wrong');
+                    if(next.event==='round_win')roundWinSoundAfter(Math.max(850,duration+80),next.revision);
                 }
             }
         }else if(previous!==-1){
             const newAnswers=prior&&prior.round===next.round?next.answers.map((a,i)=>a.revealed&&!prior.answers[i]?.revealed?i:-1).filter(i=>i>=0):[];
             if(newAnswers.length&&['control','round_win'].includes(next.event)){
-                effect(newAnswers.includes(0)?'top':'correct');
-                if(next.event==='round_win')setTimeout(()=>effect('round_win'),470);
-            }else if(next.event==='round_win'&&prior?.phase==='steal'&&next.roundWinner!==prior.playing){effect('steal');setTimeout(()=>effect('round_win'),420);}
+                const duration=effect(newAnswers.includes(0)?'top':'correct');
+                if(next.event==='round_win')roundWinSoundAfter(Math.max(470,duration+80),next.revision);
+            }else if(next.event==='round_win'&&prior?.phase==='steal'&&next.roundWinner!==prior.playing){const duration=effect('correct');roundWinSoundAfter(Math.max(420,duration+80),next.revision);}
             else effect(next.event);
         }
     }
