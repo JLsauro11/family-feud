@@ -40,7 +40,7 @@ If you have permission to use other recordings, upload MP3 files to `assets/soun
 
 `buzz.mp3`, `correct.mp3`, `top.mp3`, `wrong.mp3`, `strike3.mp3`, `round.mp3`, `round_win.mp3`, `winner.mp3`, `fast_start.mp3`, `fast_result.mp3`, `jackpot.mp3`, `time.mp3`, `countdown.mp3`, `steal.mp3`.
 
-Reload the device after uploading audio. Missing or unreadable audio falls back to the built-in sound. Do not commit licensed recordings without permission. Keep your existing `config.local.php` and database when deploying.
+Install the supplied answer sounds with these exact filenames: `assets/sounds/correct.mp3` and `assets/sounds/wrong.mp3`. Correct and top answers (including successful steals) use correct.mp3; wrong answers, automatic strikes, and the third strike use wrong.mp3. A new answer cue stops the previous answer clip; round-win fanfare waits until the clip finishes. Reload the device and enable Sound. Missing or unreadable audio falls back to the built-in sound and displays a warning when Sound is enabled. Do not commit licensed recordings without permission. Keep your existing `config.local.php` and database when deploying.
 
 
 ## External buzzer and controlled round review (v1.2)
