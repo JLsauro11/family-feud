@@ -176,8 +176,11 @@ function hostAction(array &$s,string $action,array $b): void {
         insist($phase==='setup','Configuration is locked after game start.');
         $names=$b['names']??null;insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two teams required.');
         $s['names']=[cleanText($names[0]??null,80),cleanText($names[1]??null,80)];
-        $s['rounds']=validateQuestions($b['rounds']??null,5);
-        $s['fastQuestions']=validateQuestions($b['fastQuestions']??null,5,true);
+        // The streamlined setup no longer submits question data.
+        // Preserve existing questions, including previously customized games.
+        // Older clients may still submit question arrays; validate them as before.
+        if(array_key_exists('rounds',$b))$s['rounds']=validateQuestions($b['rounds'],5);
+        if(array_key_exists('fastQuestions',$b))$s['fastQuestions']=validateQuestions($b['fastQuestions'],5,true);
         $cfg=$b['settings']??[];insist(is_array($cfg),'Invalid settings.');
         foreach(['target'=>[100,500],'answerSeconds'=>[3,60],'stealSeconds'=>[5,60],'fast1Seconds'=>[10,120],'fast2Seconds'=>[10,120],'fastTarget'=>[50,400]] as $key=>$range)
             $s['settings'][$key]=intRange($cfg[$key]??null,$range[0],$range[1],$key);
