@@ -1,1 +1,1 @@
-Optional licensed MP3 recordings go here. See the root README for event filenames. No official show recordings are bundled.
+Place the supplied original MP3 recordings in this folder with the names correct.mp3 and wrong.mp3. They override correct/top answer and wrong/third-strike cues respectively. Install these files before using the custom sounds. See the root README for other optional licensed event sounds.
