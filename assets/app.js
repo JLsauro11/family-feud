@@ -17,7 +17,7 @@ function connection(ok,label){online=ok;const el=$('connection');el.textContent=
 function syncControls(){
     const locked=busy||(view==='host'&&!online);
     app.setAttribute('aria-busy',String(busy));
-    app.querySelectorAll('button[data-act],select[data-fast-q],#configure input,#configure textarea,#configure button,#create button,#recover button').forEach(el=>{
+    app.querySelectorAll('button[data-act],select[data-fast-q],#configure input,#configure textarea,#configure button,#create button,#recover button,button[data-reset-history]').forEach(el=>{
         if(locked&&!el.disabled){el.disabled=true;el.dataset.requestLocked='1';}
         else if(!locked&&el.dataset.requestLocked==='1'){el.disabled=false;delete el.dataset.requestLocked;}
     });
@@ -33,7 +33,8 @@ async function api(action,data={}){
         let result;try{result=await res.json();}catch(e){if(controller.signal.aborted)throw e;const error=new Error('Server did not return JSON. Check PHP deployment.');error.status=res.status;throw error;}
         if(!result||typeof result!=='object'||Array.isArray(result))throw new Error('Invalid server response.');
         if(!res.ok||result.error){const error=new Error(result.error||'Request failed.');error.status=res.status;throw error;}
-        if(action!=='create'&&action!=='recover'&&(!Number.isInteger(result.revision)||!Array.isArray(result.answers)||!Array.isArray(result.scores)||!Array.isArray(result.names)||!Number.isFinite(result.serverNow)))throw new Error('Incomplete game state. Reconnect to the server.');
+        if(action==='reset_history'&&(result.reset!==true||!Number.isInteger(result.cleared)||result.cleared<0))throw new Error('Invalid history reset response.');
+        if(action!=='create'&&action!=='recover'&&action!=='reset_history'&&(!Number.isInteger(result.revision)||!Array.isArray(result.answers)||!Array.isArray(result.scores)||!Array.isArray(result.names)||!Number.isFinite(result.serverNow)))throw new Error('Incomplete game state. Reconnect to the server.');
         return result;
     }catch(e){
         if(controller.signal.aborted)throw new Error(action==='state'?'Connection timed out. Reconnecting…':'Request timed out. It may already be saved; reconnecting before another action.');
@@ -181,7 +182,7 @@ function setup(s){
     const previewGroup=(items,title,roundLabel)=>'<section class="preview-group"><h4>'+esc(title)+'</h4>'+items.map((q,i)=>'<article class="preview-question"><div class="preview-round">'+esc(roundLabel(i))+'</div><p class="preview-prompt">'+esc(q.question)+'</p><div class="preview-answer-heading"><span>Answer</span><span>Points</span></div><ol class="preview-answers">'+(Array.isArray(q.answers)?q.answers:[]).map(a=>'<li><span>'+esc(a.text)+'</span><strong>'+esc(a.points)+'</strong></li>').join('')+'</ol></article>').join('')+'</section>';
     const preview='<details id="question-preview" class="question-preview" open><summary>View Questions &amp; Answers <span class="preview-count">'+(regular.length+fast.length)+'</span></summary><div class="question-preview-content"><p class="host-tips preview-private">Private host preview · These answers and points are not shown on the audience display.</p>'+((regular.length||fast.length)?previewGroup(regular,'Regular rounds',i=>i===4?'Sudden Death':'Round '+(i+1))+previewGroup(fast,'Fast Money',i=>'Question '+(i+1)):'<p class="muted">Question preview is unavailable. Reconnect to the server and try again.</p>')+'</div></details>';
     const field=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" required name="'+key+'" value="'+s.settings[key]+'"></label>';
-    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p class="host-tips question-build">Question Preview v3 · No-repeat history</p><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set before starting. Save &amp; Start Game permanently marks all ten questions as used, across every device. Previewing or saving configuration alone does not consume questions. AI is used when available; otherwise unused questions come from the random bank.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button>'+preview+'</div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
+    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p class="host-tips question-build">Question Preview v4 · No-repeat history</p><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set before starting. Save &amp; Start Game marks all ten questions as used across every device until an authorized reset. Previewing or saving configuration alone does not consume questions. AI is used when available; otherwise unused questions come from the random bank.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button> <button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite">Testing only · Reset makes previously used questions available again.</p>'+preview+'</div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
 }
 function controls(s){
     let html='';
@@ -230,7 +231,7 @@ function renderDisplay(s){
 }
 function renderLobby(){
     connection(true,'Game lobby');
-    app.innerHTML='<div class="lobby"><section class="hero"><div class="eyebrow">Live event edition</div><h1><span class="hero-rs8">RS8</span> Family <span>Feud</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session, ikonekta ang LED wall, at gamitin ang inyong external buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">EXTERNAL BUZZER</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><button type="submit" class="gold">Create game</button></form><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><details><summary class="muted">Recover on another device (optional)</summary><label>Recovery password<input type="password" name="password" autocomplete="current-password"></label></details><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
+    app.innerHTML='<div class="lobby"><section class="hero"><div class="eyebrow">Live event edition</div><h1><span class="hero-rs8">RS8</span> Family <span>Feud</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session, ikonekta ang LED wall, at gamitin ang inyong external buzzers.</p><div class="actions"><span class="tag">2 TEAMS</span><span class="tag">EXTERNAL BUZZER</span><span class="tag">FAST MONEY</span></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><button type="submit" class="gold">Create game</button></form><details class="history-testing"><summary>Testing tools</summary><p class="host-tips">Reset used questions even when the bank is exhausted. Existing games and scores are kept.</p><button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite"></p></details><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><details><summary class="muted">Recover on another device (optional)</summary><label>Recovery password<input type="password" name="password" autocomplete="current-password"></label></details><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
 }
 let lastTimerDeadline=null,timeoutSoundFor=null,lastPopupId=null,popupTimeout=null;
 function hideStrikePopup(){
@@ -363,7 +364,42 @@ async function mutate(action,data={}){
     }
     finally{busy=false;syncControls();refresh();}
 }
+function requestHistoryResetPassword(){
+    return new Promise(resolve=>{
+        const dialog=document.createElement('dialog');
+        dialog.className='card history-reset-dialog';
+        dialog.innerHTML='<form method="dialog"><h2>Administrator confirmation</h2><p class="muted">This clears the shared used-question history for all games. Game records and scores will not be deleted.</p><label>Administrator password<input type="password" name="password" autocomplete="current-password"></label><div class="actions"><button type="submit" value="cancel" class="ghost">Cancel</button><button type="submit" value="confirm" class="danger">Confirm Reset</button></div></form>';
+        dialog.addEventListener('close',()=>{
+            const password=dialog.returnValue==='confirm'?dialog.querySelector('input[name="password"]').value:null;
+            dialog.remove();resolve(password);
+        },{once:true});
+        document.body.appendChild(dialog);
+        if(typeof dialog.showModal!=='function'){dialog.remove();toast('Use a current browser to confirm the protected reset.',true);resolve(null);return;}
+        dialog.showModal();
+    });
+}
+async function resetHistoryFromUI(){
+    if(busy||view==='display')return;
+    if(!window.confirm('Reset the used-question history for ALL games? Previously used questions will become available again. Saved games, scores and the question bank will not be deleted. Use this only during testing.'))return;
+    busy=true;syncControls();
+    try{
+        let result;
+        try{result=await api('reset_history',{confirm:'RESET'});}
+        catch(e){
+            if(e.status!==403||e.message!=='Administrator password required to reset question history.')throw e;
+            const password=await requestHistoryResetPassword();
+            if(password===null)return;
+            result=await api('reset_history',{confirm:'RESET',password});
+        }
+        const message='Question history reset. '+result.cleared+' used question'+(result.cleared===1?'':'s')+' cleared. Generate questions or create a new game.';
+        app.querySelectorAll('[data-history-reset-status]').forEach(el=>el.textContent=message);
+        toast(message);
+    }catch(e){toast(e.message,true);}
+    finally{busy=false;syncControls();if(view==='host')refresh();}
+}
 document.addEventListener('click',async e=>{
+    const reset=e.target.closest('button[data-reset-history]');
+    if(reset){if(!reset.disabled)await resetHistoryFromUI();return;}
     const copy=e.target.closest('[data-copy]');
     if(copy){try{await navigator.clipboard.writeText(copy.dataset.copy);toast('Link copied.');}catch{window.prompt('Copy this link:',copy.dataset.copy);}return;}
     const btn=e.target.closest('button[data-act]');if(!btn||btn.disabled)return;
