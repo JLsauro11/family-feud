@@ -50,4 +50,16 @@ test('CSS enforces five rows and column-first placement at every viewport',()=>{
  assert(!css.includes('.fixed-board.split-columns'));
  assert(!css.includes('last-child:nth-child(odd)'));
 });
+test('passwordless lobby with optional cross-device recovery',()=>{
+ const app={innerHTML:''};
+ const lobby=js.slice(js.indexOf('function renderLobby()'),js.indexOf('let lastTimerDeadline'));
+ new Function('app','connection',lobby+'\nrenderLobby();')(app,()=>{});
+ const create=app.innerHTML.match(/<form id="create">([\s\S]*?)<\/form>/)[1];
+ const recover=app.innerHTML.match(/<form id="recover">([\s\S]*?)<\/form>/)[1];
+ assert(!create.includes('password'));
+ assert(create.includes('Create game'));
+ assert(recover.includes('<details>'));
+ assert(!recover.includes('name="password" required'));
+ assert(js.includes('const body={};'));
+});
 console.log('All '+n+' UI checks passed.');
