@@ -19,13 +19,11 @@ $second=randomizedQuestions($recent);
 $next=array_map(fn($q)=>questionKey($q['question']),array_merge($second['rounds'],$second['fast']));
 ok(count(array_unique($next))===10&&!array_intersect($recent,$next),'next game avoids previous questions');
 ok(generatedQuestions([],[])===null,'AI disabled by default');
-ok(questionHistoryResetAccess([])==='unconfigured','unconfigured history reset denied');
-$resetCfg=['admin_password'=>'test-only-strong-password'];
-ok(questionHistoryResetAccess($resetCfg)==='password_required','default history reset requires admin password');
-ok(questionHistoryResetAccess($resetCfg,'incorrect')==='password_invalid','wrong reset password denied');
-ok(questionHistoryResetAccess($resetCfg,$resetCfg['admin_password'])==='allowed','valid reset password accepted');
-ok(questionHistoryResetAccess(['question_history_reset_mode'=>'testing'])==='allowed','explicit testing mode allows passwordless reset');
-ok(questionHistoryResetAccess(['question_history_reset_mode'=>'disabled']+$resetCfg,$resetCfg['admin_password'])==='disabled','disabled reset denies even admin');
+ok(questionHistoryResetAccess([])==='allowed','default testing reset needs no password');
+ok(questionHistoryResetAccess(['question_history_reset_mode'=>'testing'])==='allowed','testing mode permits confirmed reset');
+ok(questionHistoryResetAccess(['question_history_reset_mode'=>'admin'])==='allowed','legacy admin mode uses confirmation only');
+ok(questionHistoryResetAccess(['question_history_reset_mode'=>'disabled'])==='disabled','explicitly disabled reset remains blocked');
+ok(questionHistoryResetAccess(['question_history_reset_mode'=>'invalid'])==='disabled','unknown reset mode fails closed');
 
 $used=[];
 for($gameNo=0;$gameNo<10;$gameNo++){
