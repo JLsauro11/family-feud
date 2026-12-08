@@ -422,22 +422,14 @@ try {
     $rawCode=$b['code']??$_GET['code']??'';
     if(!is_string($action)||!is_string($rawCode))fail('Invalid action or game code.');
     $code=strtoupper(trim($rawCode));
-    // Global testing/admin operation. Works even when the bank is exhausted
-    // and no new game can be created. Never accepts a public game code as proof.
+    // Confirmation-only testing operation, also available when the bank is exhausted.
+    // The server owner can disable global history resets before the live event.
     if($action==='reset_history'){
         if($method!=='POST')fail('POST required.',405);
         if(($b['confirm']??null)!=='RESET')fail('Explicit reset confirmation required.',400);
-        $access=questionHistoryResetAccess($cfg,$b['password']??null);
-        if($access!=='allowed'){
-            if($access==='password_invalid')usleep(400000);
+        if(questionHistoryResetAccess($cfg)!=='allowed'){
             session_write_close();
-            $message=match($access){
-                'password_required'=>'Administrator password required to reset question history.',
-                'password_invalid'=>'Incorrect administrator password.',
-                'unconfigured'=>'Set a valid admin_password in server config.local.php, or enable question_history_reset_mode testing on a restricted test site.',
-                default=>'Question history reset is disabled on this server.'
-            };
-            fail($message,403);
+            fail('Question history reset is disabled on this server.',403);
         }
         session_write_close();
         $cleared=resetQuestionHistory($pdo);
