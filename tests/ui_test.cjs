@@ -82,7 +82,7 @@ test('host setup shows all generated questions and answers in a compact read-onl
  const markup=render(config);
  assert(markup.includes('View Questions &amp; Answers'));
  assert(markup.includes('class="question-preview" open'));
- assert(markup.includes('Question Preview v4'));
+ assert(markup.includes('Question Preview v5'));
  assert(markup.includes('marks all ten questions as used'));
  assert(markup.includes('data-reset-history'));
  assert(markup.includes('Reset Question History'));
@@ -109,9 +109,14 @@ test('reset button is available in lobby even without a game',()=>{
  assert(app.innerHTML.includes('Testing tools'));
  assert(app.innerHTML.includes('data-reset-history'));
  assert(app.innerHTML.includes('Reset Question History'));
- assert(js.includes("window.confirm('Reset the used-question history for ALL games?"));
+ const confirmation=js.slice(js.indexOf('function confirmQuestionHistoryReset()'),js.indexOf('async function resetHistoryFromUI()'));
+ assert(confirmation.includes('value="yes" class="danger">Yes</button>'));
+ assert(confirmation.includes('value="cancel" class="ghost" autofocus>Cancel</button>'));
+ assert(confirmation.includes("dialog.returnValue==='yes'"));
+ assert(!confirmation.includes('password'));
+ assert(!js.includes('requestHistoryResetPassword'));
+ assert(js.includes('if(!await confirmQuestionHistoryReset())return;'));
  assert(js.includes("api('reset_history',{confirm:'RESET'})"));
- assert(js.includes("type=\"password\" name=\"password\""));
  assert(js.includes("result.reset!==true||!Number.isInteger(result.cleared)"));
 });
 test('custom correct and wrong clips cover answer variants without overlapping',()=>{
