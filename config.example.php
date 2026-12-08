@@ -8,7 +8,7 @@ return [
     'openai_api_key' => '', // Server only; never commit a real key.
     'openai_model' => 'gpt-4o-mini',
     'ai_cooldown_seconds' => 300,
-    // admin = password-protected, testing = passwordless on restricted sites, disabled = no resets.
-    'question_history_reset_mode' => 'admin',
+    // testing = confirmation-only reset; disabled = no resets (recommended for live events).
+    'question_history_reset_mode' => 'testing',
     'admin_password' => 'REPLACE_WITH_A_LONG_RANDOM_PASSWORD',
 ];
