@@ -212,7 +212,7 @@ function setup(s){
     const previewGroup=(items,title,roundLabel)=>'<section class="preview-group"><h4>'+esc(title)+'</h4>'+items.map((q,i)=>'<article class="preview-question"><div class="preview-round">'+esc(roundLabel(i))+'</div><p class="preview-prompt">'+esc(q.question)+'</p><div class="preview-answer-heading"><span>Answer</span><span>Points</span></div><ol class="preview-answers">'+(Array.isArray(q.answers)?q.answers:[]).map(a=>'<li><span>'+esc(a.text)+'</span><strong>'+esc(a.points)+'</strong></li>').join('')+'</ol></article>').join('')+'</section>';
     const preview='<details id="question-preview" class="question-preview" open><summary>View Questions &amp; Answers <span class="preview-count">'+(regular.length+fast.length)+'</span></summary><div class="question-preview-content"><p class="host-tips preview-private">Private host preview · These answers and points are not shown on the audience display.</p>'+((regular.length||fast.length)?previewGroup(regular,'Regular rounds',i=>i===4?'Sudden Death':'Round '+(i+1))+previewGroup(fast,'Fast Money',i=>'Question '+(i+1)):'<p class="muted">Question preview is unavailable. Reconnect to the server and try again.</p>')+'</div></details>';
     const field=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" required name="'+key+'" value="'+s.settings[key]+'"></label>';
-    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p class="host-tips question-build">Question Preview v4 · No-repeat history</p><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set before starting. Save &amp; Start Game marks all ten questions as used across every device until an authorized reset. Previewing or saving configuration alone does not consume questions. AI is used when available; otherwise unused questions come from the random bank.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button> <button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite">Testing only · Reset makes previously used questions available again.</p>'+preview+'</div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
+    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid"><label>Team A<input required maxlength="80" name="team0" value="'+esc(s.names[0])+'"></label><label>Team B<input required maxlength="80" name="team1" value="'+esc(s.names[1])+'"></label></div><div class="settings">'+field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400)+'</div><label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label><div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p class="host-tips question-build">Question Preview v5 · No-repeat history</p><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set before starting. Save &amp; Start Game marks all ten questions as used across every device until an authorized reset. Previewing or saving configuration alone does not consume questions. AI is used when available; otherwise unused questions come from the random bank.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button> <button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite">Testing only · Reset makes previously used questions available again.</p>'+preview+'</div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
 }
 function controls(s){
     let html='';
@@ -394,33 +394,30 @@ async function mutate(action,data={}){
     }
     finally{busy=false;syncControls();refresh();}
 }
-function requestHistoryResetPassword(){
+function confirmQuestionHistoryReset(){
+    const message='Reset the used-question history? Previously used questions will become available again. Existing games and scores will not be deleted.';
     return new Promise(resolve=>{
         const dialog=document.createElement('dialog');
         dialog.className='card history-reset-dialog';
-        dialog.innerHTML='<form method="dialog"><h2>Administrator confirmation</h2><p class="muted">This clears the shared used-question history for all games. Game records and scores will not be deleted.</p><label>Administrator password<input type="password" name="password" autocomplete="current-password"></label><div class="actions"><button type="submit" value="cancel" class="ghost">Cancel</button><button type="submit" value="confirm" class="danger">Confirm Reset</button></div></form>';
+        dialog.setAttribute('aria-labelledby','history-reset-title');
+        dialog.setAttribute('aria-describedby','history-reset-description');
+        dialog.innerHTML='<form method="dialog"><h2 id="history-reset-title">Reset Question History?</h2><p id="history-reset-description" class="muted">'+esc(message)+'</p><div class="actions history-reset-actions"><button type="submit" value="cancel" class="ghost" autofocus>Cancel</button><button type="submit" value="yes" class="danger">Yes</button></div></form>';
+        dialog.returnValue='cancel';
         dialog.addEventListener('close',()=>{
-            const password=dialog.returnValue==='confirm'?dialog.querySelector('input[name="password"]').value:null;
-            dialog.remove();resolve(password);
+            const confirmed=dialog.returnValue==='yes';
+            dialog.remove();resolve(confirmed);
         },{once:true});
         document.body.appendChild(dialog);
-        if(typeof dialog.showModal!=='function'){dialog.remove();toast('Use a current browser to confirm the protected reset.',true);resolve(null);return;}
+        if(typeof dialog.showModal!=='function'){dialog.remove();resolve(window.confirm(message));return;}
         dialog.showModal();
     });
 }
 async function resetHistoryFromUI(){
     if(busy||view==='display')return;
-    if(!window.confirm('Reset the used-question history for ALL games? Previously used questions will become available again. Saved games, scores and the question bank will not be deleted. Use this only during testing.'))return;
     busy=true;syncControls();
     try{
-        let result;
-        try{result=await api('reset_history',{confirm:'RESET'});}
-        catch(e){
-            if(e.status!==403||e.message!=='Administrator password required to reset question history.')throw e;
-            const password=await requestHistoryResetPassword();
-            if(password===null)return;
-            result=await api('reset_history',{confirm:'RESET',password});
-        }
+        if(!await confirmQuestionHistoryReset())return;
+        const result=await api('reset_history',{confirm:'RESET'});
         const message='Question history reset. '+result.cleared+' used question'+(result.cleared===1?'':'s')+' cleared. Generate questions or create a new game.';
         app.querySelectorAll('[data-history-reset-status]').forEach(el=>el.textContent=message);
         toast(message);
