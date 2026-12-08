@@ -81,15 +81,11 @@ function usedQuestionKeys(PDO $pdo): array {
     $stmt->execute([str_repeat('0',64)]);
     return $stmt->fetchAll(PDO::FETCH_COLUMN);
 }
-// Passwordless reset is an explicit server-owner opt-in for a restricted test site.
-function questionHistoryResetAccess(array $cfg,mixed $password=null): string {
-    $mode=$cfg['question_history_reset_mode']??'admin';
-    if($mode==='testing')return 'allowed';
-    if($mode!=='admin')return 'disabled';
-    $admin=$cfg['admin_password']??null;
-    if(!is_string($admin)||strlen($admin)<16||$admin==='REPLACE_WITH_A_LONG_RANDOM_PASSWORD')return 'unconfigured';
-    if(!is_string($password)||$password==='')return 'password_required';
-    return hash_equals($admin,$password)?'allowed':'password_invalid';
+// Testing reset is confirmation-only. Honor an explicit disabled setting.
+// Accept the previous admin mode as an alias so existing deployments need no config edit.
+function questionHistoryResetAccess(array $cfg): string {
+    $mode=$cfg['question_history_reset_mode']??'testing';
+    return in_array($mode,['testing','admin'],true)?'allowed':'disabled';
 }
 function lockQuestionHistory(PDO $pdo): void {
     if(!$pdo->inTransaction())throw new LogicException('History lock requires a transaction.');
