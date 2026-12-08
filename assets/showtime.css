@@ -376,3 +376,11 @@ body.host .preview-answers li::before{content:counter(preview-rank,decimal-leadi
 body.host .preview-answers li span{overflow-wrap:anywhere}
 body.host .preview-answers li strong{color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
 @media(max-width:560px){body.host .question-preview-content{max-height:55vh;padding:.55rem}body.host .preview-question{padding:.65rem}}
+
+/* Compact confirmation-only testing reset. */
+.history-reset-dialog{width:min(420px,calc(100% - 2rem));max-height:calc(100dvh - 2rem);padding:1.35rem;border-color:var(--line);color:var(--ink);box-shadow:0 18px 65px #0009}
+.history-reset-dialog::backdrop{background:rgba(0,0,0,.65)}
+.history-reset-dialog form{gap:.85rem}
+.history-reset-dialog h2,.history-reset-dialog p{margin:0}
+.history-reset-actions{justify-content:flex-end}
+.history-reset-actions button{min-width:84px}
