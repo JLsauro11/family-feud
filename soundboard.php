@@ -41,20 +41,47 @@ function sbRoom(PDO $pdo,string $code): ?array {
     $q=$pdo->prepare('SELECT * FROM feud_soundboard_rooms WHERE code=?');$q->execute([$code]);
     $r=$q->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;
 }
+// A private, unguessable browser capability. Never include this ID in public JSON.
+const SB_LIBRARY_COOKIE='rs8_feud_sound_library';
+function sbValidLibraryId(mixed $id): bool {
+    return is_string($id)&&preg_match('/^[a-f0-9]{32}$/D',$id)===1&&$id!==str_repeat('0',32);
+}
+function sbRememberLibrary(string $library): void {
+    $_SESSION['soundboard_library']=$library;
+    if(($_COOKIE[SB_LIBRARY_COOKIE]??null)!==$library){
+        setcookie(SB_LIBRARY_COOKIE,$library,[
+            'expires'=>time()+180*86400,'path'=>'/','httponly'=>true,
+            'secure'=>!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off','samesite'=>'Strict'
+        ]);
+    }
+}
+function sbBrowserLibrary(PDO $pdo): string {
+    try{$q=$pdo->prepare('SELECT id FROM feud_soundboard_libraries WHERE id=?');$q->execute([str_repeat('0',32)]);}
+    catch(PDOException $e){if(!sbMissing($e))throw $e;sbSchema($pdo);}
+    // Prefer the old session library to migrate existing uploaded clips unchanged.
+    foreach([$_SESSION['soundboard_library']??null,$_COOKIE[SB_LIBRARY_COOKIE]??null] as $candidate){
+        if(!sbValidLibraryId($candidate))continue;
+        $q=$pdo->prepare('SELECT id FROM feud_soundboard_libraries WHERE id=?');$q->execute([$candidate]);
+        if($q->fetchColumn()!==false){sbRememberLibrary($candidate);return $candidate;}
+    }
+    $library=bin2hex(random_bytes(16));
+    $q=$pdo->prepare('INSERT IGNORE INTO feud_soundboard_libraries(id) VALUES (?)');
+    $q->execute([str_repeat('0',32)]);$q->execute([$library]);
+    sbRememberLibrary($library);
+    return $library;
+}
 function sbHostRoom(PDO $pdo,string $code): array {
     try{$room=sbRoom($pdo,$code);}
     catch(PDOException $e){if(!sbMissing($e))throw $e;sbSchema($pdo);$room=sbRoom($pdo,$code);}
     if($room===null){
-        // A new game inherits the library of the last hosted game in this browser session.
-        $library=$_SESSION['soundboard_library']??'';
-        if(!is_string($library)||!preg_match('/^[a-f0-9]{32}$/D',$library)||$library===str_repeat('0',32))$library=bin2hex(random_bytes(16));
-        $q=$pdo->prepare('INSERT IGNORE INTO feud_soundboard_libraries(id) VALUES (?)');
-        $q->execute([str_repeat('0',32)]);$q->execute([$library]);
+        // Link a new game to the existing lobby library; no audio is copied.
+        $library=sbBrowserLibrary($pdo);
         $q=$pdo->prepare('INSERT IGNORE INTO feud_soundboard_rooms(code,library_id) VALUES (?,?)');$q->execute([$code,$library]);
         $room=sbRoom($pdo,$code);
     }
     if(!$room)throw new RuntimeException('Soundboard room could not be opened.');
-    $_SESSION['soundboard_library']=$room['library_id'];
+    // Existing games keep their original library, including after host recovery.
+    sbRememberLibrary($room['library_id']);
     return $room;
 }
 function sbEvent(?array $room): array {
@@ -65,7 +92,7 @@ function sbClips(PDO $pdo,string $library): array {
     return array_map(fn($r)=>['id'=>$r['id'],'label'=>$r['label'],'mime'=>$r['mime'],'bytes'=>(int)$r['bytes']],$q->fetchAll(PDO::FETCH_ASSOC));
 }
 function sbResult(PDO $pdo,string $code,string $library,string $csrf): array {
-    return ['event'=>sbEvent(sbRoom($pdo,$code)),'clips'=>sbClips($pdo,$library),'csrf'=>$csrf,'maxBytes'=>SB_MAX_BYTES,'maxClips'=>SB_MAX_CLIPS];
+    return ['event'=>sbEvent($code===''?null:sbRoom($pdo,$code)),'clips'=>sbClips($pdo,$library),'csrf'=>$csrf,'maxBytes'=>SB_MAX_BYTES,'maxClips'=>SB_MAX_CLIPS];
 }
 function sbLock(PDO $pdo,string $id): void {
     $q=$pdo->prepare('SELECT id FROM feud_soundboard_libraries WHERE id=? FOR UPDATE');$q->execute([$id]);
@@ -107,16 +134,19 @@ try{
     if(!in_array($method,['GET','POST'],true))sbFail('Method not allowed.',405);
     $action=$method==='POST'?($_POST['action']??''):($_GET['action']??'state');
     $code=$method==='POST'?($_POST['code']??''):($_GET['code']??'');
-    if(!is_string($action)||!is_string($code)||!preg_match('/^[A-F0-9]{10}$/D',$code)){
+    $scope=$method==='POST'?($_POST['scope']??'game'):($_GET['scope']??'game');
+    $lobby=$scope==='library';
+    if(!is_string($action)||!is_string($code)||!in_array($scope,['game','library'],true)||($lobby?$code!=='':!preg_match('/^[A-F0-9]{10}$/D',$code))){
         if($method==='POST'&&(int)($_SERVER['CONTENT_LENGTH']??0)>SB_MAX_BYTES)sbFail('Upload exceeds the hosting upload limit.',413);
         sbFail('Invalid soundboard request.');
     }
     $host=$method==='POST'||($_GET['view']??'')==='host';
-    if($host){
+    $private=$lobby||$host;
+    if($private){
         ini_set('session.use_strict_mode','1');ini_set('session.use_only_cookies','1');
         session_set_cookie_params(['httponly'=>true,'secure'=>!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off','samesite'=>'Strict','path'=>'/']);
         if(!session_start())sbFail('Unable to open host session.',503);
-        if(empty($_SESSION['host'][$code]))sbFail('Host session required.',403);
+        if(!$lobby&&empty($_SESSION['host'][$code]))sbFail('Host session required.',403);
         if(!isset($_SESSION['soundboard_csrf'])||!is_string($_SESSION['soundboard_csrf']))$_SESSION['soundboard_csrf']=bin2hex(random_bytes(32));
         $csrf=$_SESSION['soundboard_csrf'];
         if($method==='POST'&&(!is_string($_POST['csrf']??null)||!hash_equals($csrf,$_POST['csrf'])))sbFail('Refresh the soundboard and try again.',403);
@@ -125,7 +155,9 @@ try{
     $cfg=require $file;
     if(($cfg['soundboard_enabled']??true)!==true)sbFail('Soundboard is disabled on this server.',403);
     $pdo=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
-    if($host){
+    if($lobby){
+        $library=sbBrowserLibrary($pdo);$room=null;session_write_close();
+    }elseif($host){
         $q=$pdo->prepare('SELECT code FROM feud_games WHERE code=?');$q->execute([$code]);
         if(!$q->fetchColumn())sbFail('Game not found.',404);
         $room=sbHostRoom($pdo,$code);$library=$room['library_id'];session_write_close();
@@ -135,14 +167,14 @@ try{
     }
     if($method==='GET'){
         if($action==='state'){
-            if($host)sbSend(sbResult($pdo,$code,$library,$csrf));
+            if($private)sbSend(sbResult($pdo,$code,$library,$csrf));
             sbSend(['event'=>sbEvent($room)]);
         }
         if($action==='clip'){
-            if(!$room)sbFail('Sound not found.',404);
+            if(!$lobby&&!$room)sbFail('Sound not found.',404);
             $id=sbClipId($_GET['id']??null);
             $q=$pdo->prepare('SELECT mime,bytes,audio_data FROM feud_soundboard_clips WHERE id=? AND library_id=?');
-            $q->execute([$id,$room['library_id']]);$clip=$q->fetch(PDO::FETCH_ASSOC);
+            $q->execute([$id,$lobby?$library:$room['library_id']]);$clip=$q->fetch(PDO::FETCH_ASSOC);
             if(!$clip)sbFail('Sound not found.',404);
             if(!in_array($clip['mime'],['audio/mpeg','audio/wav','audio/ogg'],true))sbFail('Invalid sound.',404);
             header('Content-Type: '.$clip['mime']);header('Content-Length: '.(int)$clip['bytes']);
@@ -152,7 +184,8 @@ try{
         }
         sbFail('Unknown soundboard action.',404);
     }
-    if(!in_array($action,['upload','play','stop','delete'],true))sbFail('Unknown soundboard action.',404);
+    // Management is lobby-only; the live game accepts only playback commands.
+    if(!in_array($action,$lobby?['upload','delete']:['play','stop'],true))sbFail($lobby?'Use the host console for live playback.':'Manage sound uploads and deletion in the lobby.',405);
     // Validate and read the uploaded audio before acquiring database locks.
     if($action==='upload'){
         $f=$_FILES['audio']??null;
