@@ -4,6 +4,7 @@ return [
     'dsn' => 'mysql:host=localhost;dbname=YOUR_DATABASE;charset=utf8mb4',
     'user' => 'YOUR_DATABASE_USER',
     'password' => 'YOUR_DATABASE_PASSWORD',
+    'soundboard_enabled' => true, // Set false to disable uploads and manual soundboard playback.
     'ai_questions_enabled' => false,
     'openai_api_key' => '', // Server only; never commit a real key.
     'openai_model' => 'gpt-4o-mini',
