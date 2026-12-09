@@ -106,4 +106,13 @@ undoAction($s);ok($s['phase']==='fast2'&&$s['deadline']===$d,'undo fast finish k
 $s=playing();$s['timerVersion']=1;$s['deadline']=nowms()-10000;normalizeTimer($s);ok($s['deadline']===null&&!expireTimer($s),'legacy timer no surprise strike');
 $s=fresh(['A','B']);$s['rounds']=legacySamples()['rounds'];$s['fastQuestions']=legacySamples()['fast'];translateLegacySamples($s);ok($s['rounds']===samples()['rounds'],'legacy default translation');
 $s['rounds'][0]['question']='CUSTOM';translateLegacySamples($s);ok($s['rounds'][0]['question']==='CUSTOM','custom question retained');
+require __DIR__.'/../soundboard.php';
+ok(sbMime('<html>invalid upload</html>')===null,'soundboard rejects non-audio');
+ok(sbMime((string)file_get_contents(__DIR__.'/../assets/sounds/correct.mp3'))==='audio/mpeg','soundboard recognizes supplied correct MP3');
+ok(sbMime((string)file_get_contents(__DIR__.'/../assets/sounds/wrong.mp3'))==='audio/mpeg','soundboard recognizes supplied wrong MP3');
+ok(sbLabel('', 'Applause.mp3')==='Applause','soundboard derives button label from filename');
+ok(sbLabel("Test\ncheer",'ignored.mp3')==='Test cheer','soundboard sanitizes label control characters');
+ok(sbClipId(str_repeat('a',32))===str_repeat('a',32),'soundboard validates clip identifier');
+reject(fn()=>sbClipId('../config.local.php'),'soundboard rejects path traversal identifiers');
+ok(sbEvent(null)['seq']===0&&sbEvent(null)['command']==='stop','empty soundboard has no active command');
 echo "All $n engine checks passed.\n";
