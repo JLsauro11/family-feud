@@ -15,7 +15,7 @@ const formValue=(form,name)=>new FormData(form).get(name);
 function toast(msg,error=false){const el=$('toast');el.textContent=msg;el.className='visible'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.className='',4000);}
 function connection(ok,label){online=ok;const el=$('connection');el.textContent=label||(ok?'● Live':'● Reconnecting');el.className='connection '+(ok?'online':'offline');syncControls();}
 function syncControls(){
-    const locked=busy||(view==='host'&&!online)||(view==='lobby'&&window.feudSoundboard?.isBusy());
+    const locked=busy||(view==='host'&&!online)||(view==='lobby'&&window.feudSoundboard?.isBusy?.());
     app.setAttribute('aria-busy',String(busy));
     app.querySelectorAll('button[data-act],select[data-fast-q],#configure input,#configure textarea,#configure button,#create button,#recover button,button[data-reset-history]').forEach(el=>{
         if(locked&&!el.disabled){el.disabled=true;el.dataset.requestLocked='1';}
@@ -455,7 +455,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('submit',async e=>{
     const f=e.target;if(!['create','recover','watch','configure'].includes(f.id))return;
     e.preventDefault();if(busy)return;
-    if(view==='lobby'&&f.id!=='watch'&&window.feudSoundboard?.isBusy()){toast('Finish the sound library upload first.',true);return;}
+    if(view==='lobby'&&f.id!=='watch'&&window.feudSoundboard?.isBusy?.()){toast('Finish the sound library upload first.',true);return;}
     if(f.id==='watch'){location.href='index.php?'+new URLSearchParams({view:'display',code:String(formValue(f,'gameCode')).toUpperCase()});return;}
     if(f.id==='configure'){
         const start=e.submitter?.name==='start',generate=e.submitter?.name==='generate';
