@@ -2,7 +2,7 @@
 // Independent soundboard controls: no gameplay revisions, score changes or timer changes.
 (()=>{
     if(!['host','display'].includes(view)||!/^[A-F0-9]{10}$/.test(code))return;
-    let panel=null,clips=[],csrf='',busyBoard=false,polling=false,requestVersion=0,lastSeq=null;
+    let panel=null,uploadDialog=null,clips=[],csrf='',busyBoard=false,polling=false,requestVersion=0,lastSeq=null;
     let activeSource=null,playGeneration=0,playingId=null,mutedStatus=false,loaded=false;
     let statusText='Connecting to soundboard…',statusError=false,listSignature='';
     const decoded=new Map(),pending=new Map();
@@ -36,16 +36,19 @@
         statusText=message;statusError=error;
         const node=panel?.querySelector('[data-sb-status]');
         if(node){node.textContent=message;node.classList.toggle('sb-error',error);}
+        const dialogStatus=uploadDialog?.querySelector('[data-sb-upload-status]');
+        if(dialogStatus&&uploadDialog.open){dialogStatus.textContent=message;dialogStatus.classList.toggle('sb-error',error);}
     }
     function updateControls(){
         if(!panel)return;
         const locked=busyBoard||!csrf;
         panel.querySelectorAll('button,input').forEach(el=>el.disabled=locked);
+        uploadDialog?.querySelectorAll('button,input').forEach(el=>el.disabled=el.hasAttribute('data-sb-cancel')?busyBoard:locked);
         panel.setAttribute('aria-busy',String(busyBoard));
         panel.querySelectorAll('[data-sb-play]').forEach(el=>el.classList.toggle('sb-playing',el.dataset.sbPlay===playingId));
         const count=panel.querySelector('[data-sb-count]');if(count)count.textContent=clips.length+' / 16';
         const output=panel.querySelector('[data-sb-output]');
-        if(output)output.textContent=sound?'Sound On here · keep other devices muted':'Remote output · turn Sound On on the audience screen';
+        if(output)output.textContent=sound?'Host audio':'Audience audio · enable Sound On';
     }
     function renderList(force=false){
         if(!panel)return;
@@ -58,15 +61,22 @@
     }
     function mount(){
         if(view!=='host'||terminalError)return;
-        const sidebar=app.querySelector('.host-grid .sidebar');if(!sidebar)return;
+        const dock=app.querySelector('#host-soundboard-dock');if(!dock)return;
         if(!panel){
             panel=document.createElement('section');panel.className='card soundboard-panel';panel.id='soundboard';
-            panel.innerHTML='<div class="eyebrow">03 / LIVE SOUND EFFECTS</div><div class="sb-heading"><h2>Soundboard</h2><span class="tag" data-sb-count>0 / 16</span></div><p class="host-tips sb-output" data-sb-output></p><div class="sb-toolbar"><button type="button" class="ghost sb-stop" data-sb-stop>■ Stop sound</button></div><div class="sb-grid" data-sb-list></div><details class="sb-upload"><summary>+ Upload sound effect</summary><form data-sb-upload><label>Audio file (MP3, WAV, OGG)<input type="file" name="audio" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" required></label><label>Button name (optional)<input name="label" maxlength="80" placeholder="e.g. Applause"></label><button type="submit" class="gold">Upload sound</button><p class="host-tips">Up to 5 MB and 2 minutes per clip. Hosting limits may be lower.</p></form></details><p class="host-tips sb-status" data-sb-status role="status" aria-live="polite"></p>';
+            panel.innerHTML='<div class="sb-heading"><div class="sb-title"><h2>Soundboard</h2><span class="tag" data-sb-count>0 / 16</span></div><div class="sb-toolbar"><span class="sb-output" data-sb-output></span><button type="button" class="ghost sb-stop" data-sb-stop>■ Stop</button><button type="button" class="gold sb-add" data-sb-open-upload>+ Upload</button></div></div><div class="sb-grid" data-sb-list></div><p class="host-tips sb-status" data-sb-status role="status" aria-live="polite"></p>';
             panel.addEventListener('click',onClick);
-            panel.addEventListener('submit',onUpload);
+            uploadDialog=document.createElement('dialog');
+            uploadDialog.className='card sb-upload-dialog';
+            uploadDialog.setAttribute('aria-labelledby','sb-upload-title');
+            uploadDialog.innerHTML='<div class="sb-dialog-heading"><h2 id="sb-upload-title">Upload sound effect</h2><button type="button" class="ghost" data-sb-cancel aria-label="Close upload">×</button></div><form data-sb-upload><label>Audio file (MP3, WAV, OGG)<input type="file" name="audio" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" required></label><label>Button name (optional)<input name="label" maxlength="80" placeholder="e.g. Applause"></label><p class="host-tips">Up to 5 MB and 2 minutes per clip. Hosting limits may be lower.</p><p class="host-tips sb-status" data-sb-upload-status role="status" aria-live="polite"></p><div class="actions sb-dialog-actions"><button type="button" class="ghost" data-sb-cancel>Cancel</button><button type="submit" class="gold">Upload sound</button></div></form>';
+            uploadDialog.addEventListener('submit',onUpload);
+            uploadDialog.addEventListener('click',e=>{if(e.target.closest('[data-sb-cancel]')&&!busyBoard)uploadDialog.close();});
+            uploadDialog.addEventListener('cancel',e=>{if(busyBoard)e.preventDefault();});
+            document.body.appendChild(uploadDialog);
             renderList(true);
         }
-        if(panel.parentNode!==sidebar)sidebar.appendChild(panel);
+        if(panel.parentNode!==dock)dock.appendChild(panel);
         status(statusText,statusError);updateControls();
     }
     function stopCustom(){
@@ -164,10 +174,14 @@
         finally{busyBoard=false;updateControls();void poll();}
     }
     async function onClick(e){
-        const play=e.target.closest('[data-sb-play]'),del=e.target.closest('[data-sb-delete]'),stop=e.target.closest('[data-sb-stop]');
-        if(!play&&!del&&!stop)return;
+        const play=e.target.closest('[data-sb-play]'),del=e.target.closest('[data-sb-delete]'),stop=e.target.closest('[data-sb-stop]'),open=e.target.closest('[data-sb-open-upload]');
+        if(!play&&!del&&!stop&&!open)return;
         if(busyBoard||!csrf)return;
-        if(play&&isId(play.dataset.sbPlay))await perform('play',{id:play.dataset.sbPlay});
+        if(open){
+            const node=uploadDialog.querySelector('[data-sb-upload-status]');if(node){node.textContent='';node.classList.remove('sb-error');}
+            if(typeof uploadDialog.showModal==='function'){if(!uploadDialog.open)uploadDialog.showModal();}
+            else status('Use a browser that supports upload dialogs.',true);
+        }else if(play&&isId(play.dataset.sbPlay))await perform('play',{id:play.dataset.sbPlay});
         else if(stop)await perform('stop');
         else if(del&&isId(del.dataset.sbDelete)){
             const clip=clips.find(c=>c.id===del.dataset.sbDelete);
@@ -189,7 +203,7 @@
             if(!Number.isFinite(buffer.duration)||buffer.duration<=0||buffer.duration>MAX_SECONDS)throw new Error('Choose a clip no longer than two minutes.');
         }catch(e){status(e.message||'This browser cannot decode the audio.',true);busyBoard=false;updateControls();return;}
         busyBoard=false;
-        if(await perform('upload',{audio:file,label:String(fd.get('label')||'')},buffer))form.reset();
+        if(await perform('upload',{audio:file,label:String(fd.get('label')||'')},buffer)){form.reset();if(uploadDialog?.open)uploadDialog.close();}
     }
     window.feudSoundboard={
         mount,
