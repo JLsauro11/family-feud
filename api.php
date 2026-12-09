@@ -481,7 +481,9 @@ try {
             if(!session_regenerate_id(true))fail('Unable to secure host session. Please try again.',503);
             $_SESSION['host'][$code]=true;
         }
-         session_write_close();send(['code'=>$code]);
+        if($action==='recover')$_SESSION['soundboard_recover_code']=$code;
+        else unset($_SESSION['soundboard_recover_code']);
+        session_write_close();send(['code'=>$code]);
     }
     if(!preg_match('/^[A-F0-9]{10}$/D',$code))fail('Invalid game code.');
     $host=!empty($_SESSION['host'][$code]);session_write_close();
