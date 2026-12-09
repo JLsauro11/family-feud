@@ -133,7 +133,7 @@ test('custom correct and wrong clips cover answer variants without overlapping',
  assert(js.includes('duration+80'));
  assert(js.includes("new Set([...soundNames,'correct','wrong'])"));
 });
-test('soundboard is mounted in the host sidebar and uses separate requests',()=>{
+test('soundboard is docked above gameplay and uses separate requests',()=>{
  const sb=fs.readFileSync(path.join(__dirname,'../assets/soundboard.js'),'utf8');
  const index=fs.readFileSync(path.join(__dirname,'../index.php'),'utf8');
  new Function(sb);
@@ -141,7 +141,16 @@ test('soundboard is mounted in the host sidebar and uses separate requests',()=>
  assert(js.includes('window.feudSoundboard?.mount()'));
  assert(js.includes('window.feudSoundboard?.onSoundChange(sound)'));
  assert(sb.includes("if(view!=='host'||terminalError)return;"));
- assert(sb.includes("sidebar.appendChild(panel)"));
+ assert(sb.includes("dock.appendChild(panel)"));
+ assert(js.includes('id="host-soundboard-dock"'));
+ assert(js.indexOf('id="host-soundboard-dock"')<js.indexOf('class="host-grid"'));
+ assert(sb.includes('data-sb-open-upload'));
+ assert(sb.includes("document.body.appendChild(uploadDialog)"));
+ assert(sb.includes("uploadDialog.showModal()"));
+ assert(sb.includes("uploadDialog.close()"));
+ const panelMarkup=sb.slice(sb.indexOf("panel.innerHTML="),sb.indexOf("panel.addEventListener('click'"));
+ assert(!panelMarkup.includes('type="file"'));
+ assert(panelMarkup.includes('data-sb-open-upload'));
  assert(sb.includes('data-sb-upload'));
  assert(sb.includes('data-sb-play'));
  assert(sb.includes('data-sb-delete'));
@@ -165,5 +174,19 @@ test('soundboard plays each new live command once and ignores stale commands',()
  run.setSound(false);run.acceptEvent(event(5));assert.equal(heard.length,1);assert.equal(stopped,3);
  run.setSound(true);run.acceptEvent(event(6));assert.equal(heard.length,2);
  run.acceptEvent(event(5));assert.equal(heard.length,2);
+});
+test('compact host styles expose all sound tiles and keep audience styling isolated',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'../assets/showtime.css'),'utf8');
+ const compact=css.slice(css.indexOf('/* Compact host workspace v2.'));
+ assert(compact.includes('body.host .soundboard-panel .sb-grid'));
+ assert(compact.includes('max-height:none;overflow:visible'));
+ assert(compact.includes('body.host #app.host-live .host-grid'));
+ assert(compact.includes('body.host .sb-upload-dialog::backdrop'));
+ assert(!/overflow-y:\s*hidden/.test(compact));
+ const render=js.slice(js.indexOf('function renderHost(s)'),js.indexOf('function renderDisplay(s)'));
+ assert(render.includes('host-session-tools'));
+ assert(render.includes('shareLinks(s)'));
+ assert(!render.includes('Stage output'));
+ assert(render.includes("app.classList.toggle('host-live',s.phase!=='setup')"));
 });
 console.log('All '+n+' UI checks passed.');
