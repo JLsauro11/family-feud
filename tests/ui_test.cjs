@@ -133,4 +133,37 @@ test('custom correct and wrong clips cover answer variants without overlapping',
  assert(js.includes('duration+80'));
  assert(js.includes("new Set([...soundNames,'correct','wrong'])"));
 });
+test('soundboard is mounted in the host sidebar and uses separate requests',()=>{
+ const sb=fs.readFileSync(path.join(__dirname,'../assets/soundboard.js'),'utf8');
+ const index=fs.readFileSync(path.join(__dirname,'../index.php'),'utf8');
+ new Function(sb);
+ assert(index.includes('assets/soundboard.js?v='));
+ assert(js.includes('window.feudSoundboard?.mount()'));
+ assert(js.includes('window.feudSoundboard?.onSoundChange(sound)'));
+ assert(sb.includes("if(view!=='host'||terminalError)return;"));
+ assert(sb.includes("sidebar.appendChild(panel)"));
+ assert(sb.includes('data-sb-upload'));
+ assert(sb.includes('data-sb-play'));
+ assert(sb.includes('data-sb-delete'));
+ assert(sb.includes('data-sb-stop'));
+ assert(sb.includes("new URL('soundboard.php',location.href)"));
+ assert(sb.includes("form.append('csrf',csrf)"));
+ assert(sb.includes('source.connect(limiter)'));
+ assert(!sb.includes("mutate("));
+});
+test('soundboard plays each new live command once and ignores stale commands',()=>{
+ const sb=fs.readFileSync(path.join(__dirname,'../assets/soundboard.js'),'utf8');
+ const source=sb.slice(sb.indexOf('function acceptEvent(event)'),sb.indexOf('function applyResult(result)'));
+ const heard=[];let stopped=0;
+ const run=new Function('playLocal','stopCustom','isId','let lastSeq=null,sound=true;'+source+'return {acceptEvent,setSound:v=>{sound=v}};')(id=>heard.push(id),()=>stopped++,id=>/^[a-f0-9]{32}$/.test(id));
+ const id='a'.repeat(32);
+ const event=(seq,command='play',at=9999)=>({seq,command,clipId:id,serverNow:10000,at});
+ run.acceptEvent(event(1));assert.equal(heard.length,0);
+ run.acceptEvent(event(2));run.acceptEvent(event(2));assert.equal(heard.length,1);
+ run.acceptEvent(event(3,'stop'));assert.equal(stopped,1);
+ run.acceptEvent(event(4,'play',0));assert.equal(heard.length,1);assert.equal(stopped,2);
+ run.setSound(false);run.acceptEvent(event(5));assert.equal(heard.length,1);assert.equal(stopped,3);
+ run.setSound(true);run.acceptEvent(event(6));assert.equal(heard.length,2);
+ run.acceptEvent(event(5));assert.equal(heard.length,2);
+});
 console.log('All '+n+' UI checks passed.');
