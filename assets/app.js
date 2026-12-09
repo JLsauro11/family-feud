@@ -241,15 +241,16 @@ function controls(s){
     }
     if(s.timerAvailable){
         const running=s.deadline!==null;
-        html='<div class="timer-panel"><div class="control-label">Answer countdown · '+s.timerSeconds+' seconds</div><div class="actions">'+button('▶ Start Time','timer','success',running?'disabled':'data-stop="0"')+button('■ Stop Time','timer','ghost',running?'data-stop="1"':'disabled')+'</div><p class="host-tips">Start when ready. Stop cancels the countdown. Time up automatically records a wrong answer; start again for the next turn.</p></div>'+html;
+        html='<div class="timer-panel"><div class="control-label">Answer countdown · '+s.timerSeconds+' seconds</div><div class="actions">'+button('▶ Start Time','timer','success',running?'disabled':'data-stop="0"')+button('■ Stop Time','timer','ghost',running?'data-stop="1"':'disabled')+'</div><p class="host-tips timer-help">Time up records a wrong answer. Start again for the next turn.</p></div>'+html;
     }
-    return '<section class="card host-controls"><div class="eyebrow">Show control deck</div><h2>'+esc(phaseText(s))+'</h2>'+html+'<div class="actions">'+button('↶ Undo last host action','undo','ghost',s.canUndo?'':'disabled')+'</div><div class="host-tips">Keyboard: A/B selects first team · Space starts/stops time · 1–8 reveal · X marks wrong. Reveals after the round never award points.</div></section>';
+    return '<section class="card host-controls"><div class="eyebrow">Show control deck</div><h2>'+esc(phaseText(s))+'</h2>'+html+'<div class="actions">'+button('↶ Undo last host action','undo','ghost',s.canUndo?'':'disabled')+'</div><div class="host-tips compact-keys">Keys: A/B · Space = timer · 1–8 = reveal · X = wrong.<span class="review-hint"> Review reveals earn no points.</span></div></section>';
 }
 function isFast(s){return s.phase.startsWith('fast')||s.phase==='complete';}
 function renderHost(s){
     const previewOpen=app.querySelector('#question-preview')?.open??true;
     const previewScroll=app.querySelector('.question-preview-content')?.scrollTop||0;
-    app.innerHTML='<div class="roundbar"><div><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><a href="index.php">Lobby ↗</a></div>'+score(s)+'<div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack"><section class="card"><div class="eyebrow">Stage output</div><h2>Audience display</h2>'+shareLinks(s)+'<p class="host-tips">Open the audience display on the TV or LED wall. Use your external buzzers and select the first team here. Activate sound on one device only.</p></section>'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Generate Random Questions if you want a different set, then use Save &amp; start game. The public display will update automatically.</p></section>':controls(s))+'</aside></div>';
+    app.classList.toggle('host-live',s.phase!=='setup');
+    app.innerHTML='<div class="roundbar host-session-bar"><div class="host-session-id"><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><div class="host-session-tools">'+shareLinks(s)+'<a class="host-lobby-link" href="index.php">Lobby ↗</a></div></div>'+score(s)+'<div id="host-soundboard-dock"></div><div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack">'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Review the questions, then use Save &amp; start game. Open the LED wall from the toolbar. Enable sound on only one device.</p></section>':controls(s))+'</aside></div>';
     const details=app.querySelector('#question-preview'),content=app.querySelector('.question-preview-content');
     if(details)details.open=previewOpen;
     if(content&&previewOpen)content.scrollTop=previewScroll;
