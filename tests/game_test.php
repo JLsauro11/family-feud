@@ -115,4 +115,7 @@ ok(sbLabel("Test\ncheer",'ignored.mp3')==='Test cheer','soundboard sanitizes lab
 ok(sbClipId(str_repeat('a',32))===str_repeat('a',32),'soundboard validates clip identifier');
 reject(fn()=>sbClipId('../config.local.php'),'soundboard rejects path traversal identifiers');
 ok(sbEvent(null)['seq']===0&&sbEvent(null)['command']==='stop','empty soundboard has no active command');
+ok(sbValidLibraryId(str_repeat('a',32)),'soundboard accepts private library identifier');
+ok(!sbValidLibraryId(str_repeat('0',32)),'soundboard rejects quota marker as a library identifier');
+ok(!sbValidLibraryId('../config.local.php')&&!sbValidLibraryId(null),'soundboard rejects invalid browser library identifiers');
 echo "All $n engine checks passed.\n";
