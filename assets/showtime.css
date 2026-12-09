@@ -384,3 +384,30 @@ body.host .preview-answers li strong{color:var(--ink);font-variant-numeric:tabul
 .history-reset-dialog h2,.history-reset-dialog p{margin:0}
 .history-reset-actions{justify-content:flex-end}
 .history-reset-actions button{min-width:84px}
+
+/* Host-only live soundboard; no controls on the audience screen. */
+.soundboard-panel{min-width:0;border-color:#515159}
+.sb-heading{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.sb-heading h2{margin:.12rem 0}
+.sb-output{margin:.25rem 0 .65rem}
+.sb-toolbar{display:flex;justify-content:flex-end;margin-bottom:.5rem}
+.sb-stop{padding:.48rem .7rem;font-size:.8rem}
+.sb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;max-height:17rem;overflow-y:auto;padding:.15rem .12rem .3rem;overscroll-behavior:contain}
+.sb-tile{display:grid;grid-template-columns:minmax(0,1fr) 30px;min-width:0;border:1px solid #4a4a50;border-radius:9px;background:#202024;overflow:hidden;align-items:stretch}
+.sb-play{display:flex;gap:.4rem;align-items:center;text-align:left;min-height:48px;min-width:0;line-height:1.25;padding:.55rem .45rem;background:linear-gradient(145deg,#323238,#202024);border:0;border-radius:0;font-size:.8rem}
+.sb-play span:last-child{min-width:0;overflow-wrap:anywhere}
+.sb-play-icon{font-size:.9rem;color:#ff4057;flex:none}
+.sb-play.sb-playing{background:linear-gradient(145deg,#c31c31,#8d1325);color:#fff}
+.sb-play.sb-playing .sb-play-icon{color:#fff}
+.sb-delete{border-radius:0;border-width:0 0 0 1px;padding:0;font-size:1.1rem;background:#17171a;color:#aeb0b6}
+.sb-delete:hover{color:#ff4057}
+.sb-empty{grid-column:1/-1;margin:.25rem 0;font-size:.84rem;line-height:1.4}
+.sb-upload{margin-top:.7rem;border-top:1px solid var(--line);padding-top:.65rem}
+.sb-upload summary{cursor:pointer;font-size:.85rem;font-weight:800;color:var(--ink);padding:.35rem 0}
+.sb-upload form{margin-top:.65rem;display:grid;gap:.65rem}
+.sb-upload input[type=file]{width:100%;min-width:0;font-size:.78rem;padding:.5rem}
+.sb-upload input::file-selector-button{background:#303036;color:var(--ink);border:1px solid #57575e;border-radius:5px;padding:.35rem;margin-right:.45rem;font:inherit}
+.sb-upload label{font-size:.8rem}
+.sb-status{margin:.55rem 0 0;min-height:1.2em;font-size:.78rem;color:var(--green);overflow-wrap:anywhere}
+.sb-status.sb-error{color:var(--red)}
+@media(max-width:390px){.sb-grid{grid-template-columns:1fr}}
