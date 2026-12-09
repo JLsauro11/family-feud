@@ -515,3 +515,37 @@ body.host #app.host-live .fast-summary .number{font-size:1.7rem}
  body.host #app.host-live .scoreboard .bank{padding:.3rem;min-height:58px}
  body.host #app.host-live .scoreboard .bank small:first-child{font-size:.52rem}
 }
+
+
+/* Shared lobby sound library: management is outside the game workspace. */
+body.host .soundboard-panel .sb-tile-playonly{grid-template-columns:minmax(0,1fr)}
+#lobby-soundboard-dock{margin-top:1rem;min-width:0}
+#lobby-soundboard-dock .sb-library-panel{padding:.8rem .95rem;border-radius:12px;text-align:left;background:linear-gradient(135deg,#19191d,#101014)}
+#lobby-soundboard-dock .sb-heading{flex-wrap:wrap;gap:.35rem;margin:0 0 .4rem}
+#lobby-soundboard-dock .sb-title{display:flex;align-items:center;gap:.5rem}
+#lobby-soundboard-dock .sb-title h2{font-size:1rem;line-height:1.2;margin:0;letter-spacing:normal}
+#lobby-soundboard-dock .sb-title .tag{font-size:.66rem;padding:.2rem .4rem}
+#lobby-soundboard-dock .sb-toolbar{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.35rem;margin:0}
+#lobby-soundboard-dock .sb-output{font-size:.67rem;color:var(--muted);margin:0}
+#lobby-soundboard-dock .sb-stop,#lobby-soundboard-dock .sb-add{min-height:32px;padding:.35rem .6rem;font-size:.75rem}
+#lobby-soundboard-dock .sb-library-hint{font-size:.76rem;line-height:1.4;color:var(--muted);margin:.15rem 0 .6rem}
+#lobby-soundboard-dock .sb-grid{grid-template-columns:repeat(auto-fit,minmax(125px,1fr));max-height:10.5rem;gap:.35rem;padding:0}
+#lobby-soundboard-dock .sb-tile{grid-template-columns:minmax(0,1fr) 26px;border-radius:7px}
+#lobby-soundboard-dock .sb-play{min-height:36px;padding:.35rem .45rem;font-size:.76rem}
+#lobby-soundboard-dock .sb-play span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#lobby-soundboard-dock .sb-delete{min-width:0;font-size:1rem}
+#lobby-soundboard-dock .sb-status{min-height:0;margin:.45rem 0 0;font-size:.7rem}
+#lobby-soundboard-dock .sb-empty{font-size:.76rem}
+body.lobby .sb-upload-dialog{width:min(440px,calc(100% - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow:auto;padding:1.1rem;border-radius:12px;color:var(--ink);background:#17171b;box-shadow:0 15px 60px #000a}
+body.lobby .sb-upload-dialog::backdrop{background:rgba(0,0,0,.7)}
+body.lobby .sb-dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.8rem}
+body.lobby .sb-dialog-heading h2{margin:0;font-size:1.1rem}
+body.lobby .sb-dialog-heading button{padding:.35rem .6rem;font-size:1.05rem}
+body.lobby .sb-upload-dialog form{display:grid;gap:.75rem;margin:0}
+body.lobby .sb-upload-dialog form input{width:100%;min-width:0}
+body.lobby .sb-upload-dialog input[type=file]{font-size:.82rem;padding:.55rem}
+body.lobby .sb-upload-dialog .host-tips{margin:0}
+body.lobby .sb-upload-dialog .sb-status:empty{display:none}
+body.lobby .sb-dialog-actions{justify-content:flex-end}
+body.lobby .sb-dialog-actions button{min-width:85px}
+@media(max-width:450px){#lobby-soundboard-dock .sb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
