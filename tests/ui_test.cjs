@@ -140,7 +140,7 @@ test('soundboard is docked above gameplay and uses separate requests',()=>{
  assert(index.includes('assets/soundboard.js?v='));
  assert(js.includes('window.feudSoundboard?.mount()'));
  assert(js.includes('window.feudSoundboard?.onSoundChange(sound)'));
- assert(sb.includes("if(view!=='host'||terminalError)return;"));
+ assert(sb.includes("if(!manager||terminalError)return;"));
  assert(sb.includes("dock.appendChild(panel)"));
  assert(js.includes('id="host-soundboard-dock"'));
  assert(js.indexOf('id="host-soundboard-dock"')<js.indexOf('class="host-grid"'));
@@ -151,6 +151,11 @@ test('soundboard is docked above gameplay and uses separate requests',()=>{
  const panelMarkup=sb.slice(sb.indexOf("panel.innerHTML="),sb.indexOf("panel.addEventListener('click'"));
  assert(!panelMarkup.includes('type="file"'));
  assert(panelMarkup.includes('data-sb-open-upload'));
+ assert(js.includes('id="lobby-soundboard-dock"'));
+ assert(sb.includes("const scope=lobby?'library':'game'"));
+ assert(sb.includes("form.append('scope',scope)"));
+ assert(sb.includes("if(!lobby||!e.target.matches('[data-sb-upload]'))return;"));
+ assert(sb.includes("!(lobby?['upload','delete']:['play','stop']).includes(action)"));
  assert(sb.includes('data-sb-upload'));
  assert(sb.includes('data-sb-play'));
  assert(sb.includes('data-sb-delete'));
@@ -188,5 +193,41 @@ test('compact host styles expose all sound tiles and keep audience styling isola
  assert(render.includes('shareLinks(s)'));
  assert(!render.includes('Stage output'));
  assert(render.includes("app.classList.toggle('host-live',s.phase!=='setup')"));
+});
+test('lobby manages saved clips; game shows only playback controls',()=>{
+ const sb=fs.readFileSync(path.join(__dirname,'../assets/soundboard.js'),'utf8');
+ const source=sb.slice(sb.indexOf('    function renderList('),sb.indexOf('    function stopCustom()'));
+ for(const role of ['lobby','host','display']){
+  let dock={appendChild(el){this.child=el;el.parentNode=this;}},dialogCount=0;
+  const make=tag=>({tagName:tag,innerHTML:'',setAttribute(){},addEventListener(){},querySelector(){return this.list||(this.list={innerHTML:''});}});
+  const doc={createElement:make,body:{appendChild(el){if(el.tagName==='dialog')dialogCount++;}}};
+  const app={querySelector(selector){assert.equal(selector,role==='lobby'?'#lobby-soundboard-dock':'#host-soundboard-dock');return dock;}};
+  const clips=[{id:'a'.repeat(32),label:'Opening'},{id:'b'.repeat(32),label:'Clap'}];
+  const run=new Function('document','app','esc','clips','updateControls','status','onClick','onUpload','role','let lobby=role==="lobby",manager=role!=="display",terminalError=false,panel=null,uploadDialog=null,busyBoard=false,statusText="",statusError=false,listSignature="";'+source+'return {mount,getPanel:()=>panel};')(doc,app,esc,clips,()=>{},()=>{},()=>{},()=>{},role);
+  run.mount();
+  const panel=run.getPanel();
+  if(role==='display'){assert.equal(panel,null);assert.equal(dialogCount,0);continue;}
+  assert(panel.innerHTML.includes('data-sb-stop'));
+  assert(panel.list.innerHTML.includes('Opening'));
+  assert(panel.list.innerHTML.includes('Clap'));
+  assert.equal(panel.innerHTML.includes('data-sb-open-upload'),role==='lobby');
+  assert.equal(panel.list.innerHTML.includes('data-sb-delete'),role==='lobby');
+  assert.equal(dialogCount,role==='lobby'?1:0);
+  assert.equal(panel.list.innerHTML.includes('sb-tile-playonly'),role==='host');
+  run.mount();assert.equal(dialogCount,role==='lobby'?1:0);
+ }
+});
+test('library management requests are distinct from game playback requests',()=>{
+ const sb=fs.readFileSync(path.join(__dirname,'../assets/soundboard.js'),'utf8');
+ const php=fs.readFileSync(path.join(__dirname,'../soundboard.php'),'utf8');
+ assert(php.includes("$lobby?['upload','delete']:['play','stop']"));
+ assert(php.includes("if(!$lobby&&empty($_SESSION['host'][$code]))"));
+ assert(php.includes("hash_equals($csrf,$_POST['csrf'])"));
+ assert(php.includes('sbKnownBrowserLibrary($pdo)'));
+ assert(php.includes("$_COOKIE[SB_LIBRARY_COOKIE]"));
+ assert(php.includes("'httponly'=>true"));
+ assert(php.includes("sbRememberLibrary($recover||$known===null?$room['library_id']:$known)"));
+ assert(sb.includes("if(!lobby)acceptEvent(result.event)"));
+ assert(js.includes("window.feudSoundboard?.isBusy?.()"));
 });
 console.log('All '+n+' UI checks passed.');
