@@ -411,3 +411,107 @@ body.host .preview-answers li strong{color:var(--ink);font-variant-numeric:tabul
 .sb-status{margin:.55rem 0 0;min-height:1.2em;font-size:.78rem;color:var(--green);overflow-wrap:anywhere}
 .sb-status.sb-error{color:var(--red)}
 @media(max-width:390px){.sb-grid{grid-template-columns:1fr}}
+
+
+/* Compact host workspace v2. Audience and lobby styling are deliberately unchanged. */
+body.host #top{padding:.55rem clamp(.7rem,2vw,1.35rem);gap:.5rem}
+body.host #top .top-actions button{padding:.45rem .7rem}
+body.host #app{max-width:1680px;padding:.65rem clamp(.65rem,1.6vw,1.4rem) 1rem}
+body.host .host-session-bar{margin:0 0 .55rem;gap:.45rem .9rem;align-items:center}
+body.host .host-session-id{display:flex;align-items:baseline;gap:.55rem;min-width:0;flex-wrap:wrap}
+body.host .host-session-id .eyebrow{font-size:.65rem}
+body.host .host-session-id h2{font-size:.95rem;margin:0;line-height:1.25}
+body.host .host-session-tools{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;min-width:0}
+body.host .host-session-tools .links{display:block}
+body.host .host-session-tools .link-row{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;padding:0;border:0;background:none}
+body.host .host-session-tools .link-row>a:first-child{font-size:.75rem;color:var(--muted)}
+body.host .host-session-tools .link-row .tag,body.host .host-session-tools .link-row button{font-size:.75rem;padding:.35rem .6rem;min-height:30px}
+body.host .host-lobby-link{font-size:.78rem;font-weight:750;white-space:nowrap}
+body.host #host-soundboard-dock{margin-bottom:.65rem;min-width:0}
+body.host #host-soundboard-dock:empty{display:none}
+body.host #host-soundboard-dock .soundboard-panel{padding:.65rem .8rem;border-radius:12px}
+body.host .soundboard-panel .sb-heading{flex-wrap:wrap;gap:.35rem .75rem;margin:0 0 .4rem}
+body.host .soundboard-panel .sb-title{display:flex;align-items:center;gap:.6rem;min-width:0}
+body.host .soundboard-panel .sb-title h2{font-size:1rem;line-height:1.2;margin:0}
+body.host .soundboard-panel .sb-title .tag{font-size:.68rem;padding:.22rem .45rem;white-space:nowrap}
+body.host .soundboard-panel .sb-toolbar{display:flex;align-items:center;gap:.35rem;margin:0;justify-content:flex-end;flex-wrap:wrap}
+body.host .soundboard-panel .sb-output{font-size:.72rem;line-height:1.3;color:var(--muted);margin:0 .25rem 0 0}
+body.host .soundboard-panel .sb-stop,body.host .soundboard-panel .sb-add{font-size:.77rem;min-height:32px;padding:.35rem .65rem;white-space:nowrap}
+body.host .soundboard-panel .sb-grid{grid-template-columns:repeat(auto-fit,minmax(112px,1fr));max-height:none;overflow:visible;gap:.38rem;padding:0}
+body.host .soundboard-panel .sb-tile{grid-template-columns:minmax(0,1fr) 27px;border-radius:7px}
+body.host .soundboard-panel .sb-play{min-height:38px;padding:.35rem .45rem;font-size:.78rem;gap:.35rem}
+body.host .soundboard-panel .sb-play span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.2}
+body.host .soundboard-panel .sb-delete{font-size:1rem;min-width:0}
+body.host .soundboard-panel .sb-status{margin:.35rem 0 0;min-height:0;font-size:.69rem;line-height:1.25}
+body.host .sb-upload-dialog{width:min(440px,calc(100% - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow:auto;padding:1.1rem;border-radius:12px;color:var(--ink);background:#17171b;box-shadow:0 15px 60px #000a}
+body.host .sb-upload-dialog::backdrop{background:rgba(0,0,0,.7)}
+body.host .sb-dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.8rem}
+body.host .sb-dialog-heading h2{margin:0;font-size:1.1rem}
+body.host .sb-dialog-heading button{padding:.35rem .6rem;font-size:1.05rem}
+body.host .sb-upload-dialog form{display:grid;gap:.75rem;margin:0}
+body.host .sb-upload-dialog form input{width:100%;min-width:0}
+body.host .sb-upload-dialog input[type=file]{font-size:.82rem;padding:.55rem}
+body.host .sb-upload-dialog .host-tips{margin:0}
+body.host .sb-upload-dialog .sb-status:empty{display:none}
+body.host .sb-dialog-actions{justify-content:flex-end}
+body.host .sb-dialog-actions button{min-width:85px}
+body.host #app.host-live .scoreboard{margin-bottom:.65rem;gap:.65rem}
+body.host #app.host-live .scoreboard .score{padding:.4rem .8rem;min-height:64px;gap:.15rem .65rem;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center}
+body.host #app.host-live .scoreboard .team-heading{grid-column:1;grid-row:1;justify-content:flex-start;font-size:.86rem;text-align:left}
+body.host #app.host-live .scoreboard .score .number{grid-column:2;grid-row:1/3;font-size:clamp(1.8rem,3.2vw,2.9rem);text-align:right}
+body.host #app.host-live .scoreboard .score small{grid-column:1;grid-row:2;text-align:left;font-size:.62rem;letter-spacing:.06em}
+body.host #app.host-live .scoreboard .bank{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:.08rem .35rem;padding:.35rem .55rem;min-height:64px;place-items:center}
+body.host #app.host-live .scoreboard .bank small:first-child{grid-column:1/-1;font-size:.63rem}
+body.host #app.host-live .scoreboard .bank .number{grid-column:1;grid-row:2;font-size:clamp(1.65rem,2.8vw,2.5rem)}
+body.host #app.host-live .scoreboard .bank .multiplier-badge{grid-column:2;grid-row:2;padding:.12rem .35rem;font-size:.68rem}
+body.host #app.host-live .host-grid,body.host #app.host-live .stack{gap:.65rem}
+body.host #app.host-live .host-grid .card{padding:.75rem .9rem;border-radius:12px}
+body.host #app.host-live .quiz-stage .stage-toolbar{padding:.05rem 0 .4rem;margin:0 0 .3rem;gap:.35rem}
+body.host #app.host-live .quiz-stage .round-info{gap:.3rem;flex-wrap:wrap}
+body.host #app.host-live .quiz-stage .stage-question{padding:.35rem 0 .55rem}
+body.host #app.host-live .quiz-stage .question-label{font-size:.65rem;margin-bottom:.15rem}
+body.host #app.host-live .quiz-stage .question{font-size:clamp(1.15rem,1.65vw,1.75rem);line-height:1.18}
+body.host #app.host-live .quiz-stage .timer{font-size:clamp(1.3rem,2.2vw,1.9rem);padding:.15rem .45rem}
+body.host #app.host-live .quiz-stage .host-answers{gap:.4rem}
+body.host #app.host-live .quiz-stage .host-answers>.answer.host-answer{min-height:40px;padding:.35rem .55rem;border-radius:7px;font-size:.87rem;grid-template-columns:minmax(0,1fr) auto}
+body.host #app.host-live .quiz-stage .host-answers .answer-text{font-size:.86rem;letter-spacing:normal;text-align:left}
+body.host #app.host-live .quiz-stage .stage-footer{padding-top:.35rem;margin-top:.45rem;gap:.45rem .7rem}
+body.host #app.host-live .quiz-stage .strike{width:2.05rem;height:2.05rem;font-size:1.3rem}
+body.host #app.host-live .quiz-stage .stage-footer .status-line{font-size:.84rem}
+body.host #app.host-live .host-controls{gap:.45rem}
+body.host #app.host-live .host-controls h2{font-size:1rem;line-height:1.25;margin:0}
+body.host #app.host-live .host-controls p{font-size:.82rem;margin:0;line-height:1.35}
+body.host #app.host-live .host-controls .eyebrow{font-size:.65rem}
+body.host #app.host-live .host-controls .notice{padding:.45rem .6rem;font-size:.77rem;line-height:1.35;border-radius:7px}
+body.host #app.host-live .host-controls .timer-panel{padding:.45rem .55rem;border-radius:7px}
+body.host #app.host-live .host-controls .timer-panel .control-label{font-size:.76rem;margin:0 0 .3rem}
+body.host #app.host-live .host-controls .timer-help{font-size:.7rem;margin:.35rem 0 0}
+body.host #app.host-live .host-controls .actions{gap:.35rem}
+body.host #app.host-live .host-controls .actions button{min-height:36px;padding:.45rem .65rem;font-size:.82rem}
+body.host #app.host-live .host-controls .actions [data-act="wrong"]{min-height:40px;font-size:.9rem}
+body.host #app.host-live .host-controls .compact-keys{font-size:.68rem;line-height:1.3}
+body.host #app.host-live .host-controls label{font-size:.77rem;line-height:1.25;gap:.25rem}
+body.host #app.host-live .host-controls select[data-fast-q]{font-size:.8rem;min-height:32px;padding:.35rem .45rem}
+body.host #app.host-live .fast-rows{gap:.35rem}
+body.host #app.host-live .fast-row{padding:.35rem .5rem;gap:.45rem;font-size:.78rem}
+body.host #app.host-live .fast-row .fq{font-size:.78rem}
+body.host #app.host-live .fast-summary{margin-top:.5rem;gap:.4rem}
+body.host #app.host-live .fast-summary .score{padding:.4rem .45rem}
+body.host #app.host-live .fast-summary .number{font-size:1.7rem}
+@media(min-width:901px){
+ body.host #app.host-live .host-grid{grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);align-items:start}
+ body.host #app.host-live .host-grid>.sidebar{order:0}
+ body.host .soundboard-panel .sb-grid{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+}
+@media(max-width:600px){
+ body.host .host-session-tools{gap:.35rem}
+ body.host .soundboard-panel .sb-output{display:none}
+ body.host .soundboard-panel .sb-grid{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}
+ body.host #app.host-live .scoreboard{gap:.3rem}
+ body.host #app.host-live .scoreboard .score{padding:.35rem .3rem;grid-template-columns:1fr;grid-template-rows:auto auto;gap:.2rem;min-height:58px}
+ body.host #app.host-live .scoreboard .team-heading{justify-content:center;font-size:.72rem}
+ body.host #app.host-live .scoreboard .score .number{grid-column:1;grid-row:2;text-align:center;font-size:1.75rem}
+ body.host #app.host-live .scoreboard .score small{display:none}
+ body.host #app.host-live .scoreboard .bank{padding:.3rem;min-height:58px}
+ body.host #app.host-live .scoreboard .bank small:first-child{font-size:.52rem}
+}
