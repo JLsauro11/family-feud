@@ -55,15 +55,20 @@ function sbRememberLibrary(string $library): void {
         ]);
     }
 }
-function sbBrowserLibrary(PDO $pdo): string {
-    try{$q=$pdo->prepare('SELECT id FROM feud_soundboard_libraries WHERE id=?');$q->execute([str_repeat('0',32)]);}
-    catch(PDOException $e){if(!sbMissing($e))throw $e;sbSchema($pdo);}
-    // Prefer the old session library to migrate existing uploaded clips unchanged.
+function sbKnownBrowserLibrary(PDO $pdo): ?string {
+    // Prefer the existing session library to migrate uploaded clips unchanged.
     foreach([$_SESSION['soundboard_library']??null,$_COOKIE[SB_LIBRARY_COOKIE]??null] as $candidate){
         if(!sbValidLibraryId($candidate))continue;
         $q=$pdo->prepare('SELECT id FROM feud_soundboard_libraries WHERE id=?');$q->execute([$candidate]);
-        if($q->fetchColumn()!==false){sbRememberLibrary($candidate);return $candidate;}
+        if($q->fetchColumn()!==false)return $candidate;
     }
+    return null;
+}
+function sbBrowserLibrary(PDO $pdo): string {
+    try{$q=$pdo->prepare('SELECT id FROM feud_soundboard_libraries WHERE id=?');$q->execute([str_repeat('0',32)]);}
+    catch(PDOException $e){if(!sbMissing($e))throw $e;sbSchema($pdo);}
+    $known=sbKnownBrowserLibrary($pdo);
+    if($known!==null){sbRememberLibrary($known);return $known;}
     $library=bin2hex(random_bytes(16));
     $q=$pdo->prepare('INSERT IGNORE INTO feud_soundboard_libraries(id) VALUES (?)');
     $q->execute([str_repeat('0',32)]);$q->execute([$library]);
@@ -80,8 +85,12 @@ function sbHostRoom(PDO $pdo,string $code): array {
         $room=sbRoom($pdo,$code);
     }
     if(!$room)throw new RuntimeException('Soundboard room could not be opened.');
-    // Existing games keep their original library, including after host recovery.
-    sbRememberLibrary($room['library_id']);
+    // Recovering a game explicitly restores its library; ordinary polling of
+    // other open games must not change the lobby's chosen library.
+    $recover=($_SESSION['soundboard_recover_code']??null)===$code;
+    if($recover)unset($_SESSION['soundboard_recover_code']);
+    $known=sbKnownBrowserLibrary($pdo);
+    sbRememberLibrary($recover||$known===null?$room['library_id']:$known);
     return $room;
 }
 function sbEvent(?array $room): array {
