@@ -19,6 +19,14 @@ function sbSchema(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS feud_soundboard_libraries (
         id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY
     ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS feud_soundboard_clips (
+        id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+        library_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        label VARCHAR(80) NOT NULL, mime VARCHAR(32) NOT NULL,
+        bytes INT UNSIGNED NOT NULL, audio_data MEDIUMBLOB NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX library_idx(library_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS feud_soundboard_rooms (
         code CHAR(10) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
         library_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -26,14 +34,6 @@ function sbSchema(PDO $pdo): void {
         command VARCHAR(8) NOT NULL DEFAULT 'stop',
         clip_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
         event_at BIGINT UNSIGNED NOT NULL DEFAULT 0,
-        INDEX library_idx(library_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS feud_soundboard_clips (
-        id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
-        library_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-        label VARCHAR(80) NOT NULL, mime VARCHAR(32) NOT NULL,
-        bytes INT UNSIGNED NOT NULL, audio_data MEDIUMBLOB NOT NULL,
-        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX library_idx(library_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
