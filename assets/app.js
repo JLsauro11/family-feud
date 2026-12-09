@@ -135,6 +135,7 @@ $('sound').addEventListener('click',async()=>{
         }
         button.textContent='Sound: '+(sound?'On':'Off');
         button.setAttribute('aria-pressed',String(sound));
+        window.feudSoundboard?.onSoundChange(sound);
     }catch(e){toast(e.message||'Sound could not be enabled.',true);}
     finally{button.disabled=false;}
 });
@@ -252,6 +253,7 @@ function renderHost(s){
     const details=app.querySelector('#question-preview'),content=app.querySelector('.question-preview-content');
     if(details)details.open=previewOpen;
     if(content&&previewOpen)content.scrollTop=previewScroll;
+    window.feudSoundboard?.mount();
 }
 function renderDisplay(s){
     const fast=isFast(s);
@@ -367,6 +369,7 @@ function apply(next){
 let pollRunning=false,terminalError=false;
 function sessionError(e){
     terminalError=true;state=null;
+    window.feudSoundboard?.onSoundChange(false);
     connection(false,e.status===403?'Host session expired':'Game unavailable');
     app.innerHTML='<section class="card"><h2>Unable to open game</h2><p>'+esc(e.message)+'</p><a href="index.php">Return to lobby / recover game ↗</a></section>';
 }
