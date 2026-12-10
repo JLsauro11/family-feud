@@ -578,7 +578,7 @@ try {
         if($action==='timer')hostAction($s,$action,$b);
         else{$old=$s;unset($old['undo']);unset($b['timeout']);hostAction($s,$action,$b,$action==='configure_generate'?$cfg:[],$usedQuestions);$s['undo']=$old;}
     }
-    // Claim all ten questions atomically with the game start. A competing game
+    // Claim the selected questions atomically with the game start. A competing game
     // using any of them rolls back in full; preview/save/undo never frees a claim.
     if($starting)reserveStartedQuestions($pdo,$code,$s);
     $s['revision']++;
