@@ -562,3 +562,11 @@ body.host .bracket-summary{padding:.65rem .8rem}
 .bracket-champion{font-size:.86rem;font-weight:900;padding-top:.45rem;color:#f1cc6b;overflow-wrap:anywhere}
 body.host #app.host-live .scoreboard .bank .multiplier-badge{max-width:100%;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.1}
 body.display .show-scores .bank .multiplier-badge{max-width:100%;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.1}
+
+/* Flexible tournament entry: keep long lists inside their own compact area. */
+#custom-team-wrap[hidden]{display:none!important}
+.team-entry-grid{max-height:min(34vh,19rem);overflow-y:auto;overscroll-behavior:contain;padding:.2rem .25rem .2rem 0;align-content:start}
+.team-entry-grid label{min-width:0}
+.bracket-scroll{max-height:min(38vh,21rem);overflow-y:auto;overscroll-behavior:contain;padding-right:.25rem}
+.bracket-line.bracket-active{border-left:2px solid var(--red);padding-left:.5rem}
+.bracket-byes>span{color:#f1cc6b}
