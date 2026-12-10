@@ -118,4 +118,52 @@ ok(sbEvent(null)['seq']===0&&sbEvent(null)['command']==='stop','empty soundboard
 ok(sbValidLibraryId(str_repeat('a',32)),'soundboard accepts private library identifier');
 ok(!sbValidLibraryId(str_repeat('0',32)),'soundboard rejects quota marker as a library identifier');
 ok(!sbValidLibraryId('../config.local.php')&&!sbValidLibraryId(null),'soundboard rejects invalid browser library identifiers');
+// Three-round mode keeps the classic controls but has fixed equal scoring and no bonus game.
+function threePlay(array &$g,int $team): void {
+    action($g,'manual_buzz',['team'=>$team]);action($g,'answer',['index'=>0]);action($g,'choose',['choice'=>'play']);
+}
+function threeSweep(array &$g,int $team): void {
+    threePlay($g,$team);
+    for($i=1;$i<count(question($g)['answers']);$i++)action($g,'answer',['index'=>$i]);
+}
+function threeEndBank(array &$g): void {
+    for($i=0;$i<3;$i++)action($g,'wrong');
+    action($g,'wrong'); // failed steal
+}
+$g=fresh(['Alpha','Beta'],true);
+ok(count($g['rounds'])===4&&$g['fastQuestions']===[]&&$g['settings']['answerSeconds']===10,'new three-round game has four reserved questions and common timer');
+$cfg=['names'=>['Alpha','Beta'],'settings'=>['answerSeconds'=>12,'target'=>100,'stealSeconds'=>60,'stealExtra'=>false]];
+action($g,'configure_start',$cfg);
+ok($g['settings']['answerSeconds']===12&&$g['settings']['stealSeconds']===12&&$g['settings']['stealExtra'],'new mode enforces equal time and full steal scoring');
+threeSweep($g,0);ok($g['scores']===[100,0]&&$g['winner']===null,'no early winner after first round');
+action($g,'next');threeSweep($g,0);ok($g['scores']===[200,0]&&$g['winner']===null,'no early winner after second round');
+action($g,'next');ok(multiplier($g)===1&&$g['round']===2,'third round has equal multiplier');
+threeSweep($g,1);ok($g['scores']===[200,100]&&$g['roundWinner']===1&&$g['winner']===0,'overall highest score wins even if opponent wins last round');
+reject(fn()=>hostAction($g,'next',[]),'finished three-round game cannot advance');
+reject(fn()=>hostAction($g,'fast_start',[]),'no fast money in new mode');
+ok(publicView($g,false)['mode']==='three_round'&&publicView($g,false)['winner']===0,'audience receives actual final winner');
+$g=fresh(['Alpha','Beta'],true);action($g,'start');
+threePlay($g,0);action($g,'answer',['index'=>1]);threeEndBank($g);
+ok($g['scores']===[60,0],'failed steal leaves revealed bank with playing team');
+action($g,'next');threeSweep($g,1);action($g,'next');threePlay($g,0);threeEndBank($g);
+ok($g['scores']===[100,100]&&$g['winner']===null,'equal totals require tie-breaker');
+action($g,'next');ok($g['round']===3&&isSuddenDeath($g),'tie-breaker available only after third question');
+action($g,'manual_buzz',['team'=>0]);action($g,'answer',['index'=>1]);ok($g['faceTurn']===1&&$g['bank']===0,'tie-breaker rejects lower-ranked answer');
+action($g,'answer',['index'=>0]);ok($g['scores']===[100,100]&&$g['winner']===1&&$g['bank']===0,'top answer wins tie without changing scores');
+reject(fn()=>hostAction($g,'next',[]),'tie-break winner cannot advance');
+$g=fresh(['Alpha','Beta'],true);action($g,'start');threePlay($g,0);
+for($i=0;$i<3;$i++)action($g,'wrong');
+action($g,'answer',['index'=>1]);ok($g['scores']===[0,60]&&$g['bank']===60,'successful steal includes own answer and current bank only');
+action($g,'review_all');ok($g['scores']===[0,60],'review never awards points in new mode');
+$g=fresh(['Alpha','Beta'],true);action($g,'configure_generate',['names'=>$g['names'],'settings'=>['answerSeconds'=>10]]);
+ok(count(questionSetKeys($g))===4&&count(array_unique(questionSetKeys($g)))===4,'new mode selects four distinct questions');
+$used=[];
+for($i=0;$i<25;$i++){
+    $set=randomizedQuestions($used,[],true);
+    $keys=array_map(fn($q)=>questionKey($q['question']),$set['rounds']);
+    ok(count($keys)===4&&!array_intersect($used,$keys)&&$set['fast']===[],'new mode unused set '.($i+1));
+    $used=array_merge($used,$keys);
+}
+ok(count(array_unique($used))===100,'new mode uses both question pools');
+reject(fn()=>randomizedQuestions($used,[],true),'exhausted new-mode bank refuses duplicates');
 echo "All $n engine checks passed.\n";
