@@ -71,7 +71,7 @@ test('setup has no raw question editors and submits settings only',()=>{
  assert(markup.includes('Generate Random Questions'));
  assert(markup.includes('Questions ready'));
  assert(js.includes("mutate('configure_generate',data)"));
- assert(js.includes("data={names:[fd.get('team0'),fd.get('team1')],settings}"));
+ assert(js.includes("data={names:Array.from({length:count},(_,i)=>fd.get('team'+i)),settings}"));
 });
 test('host setup shows all generated questions and answers in a compact read-only preview',()=>{
  const src=js.slice(js.indexOf('function setup(s)'),js.indexOf('function controls(s)'));
