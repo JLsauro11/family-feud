@@ -167,7 +167,8 @@ for($i=0;$i<25;$i++){
 ok(count(array_unique($used))===100,'new mode uses both question pools');
 reject(fn()=>randomizedQuestions($used,[],true),'exhausted new-mode bank refuses duplicates');
 // Knockout: exactly one question per match, no score carry-over or bonus rounds.
-reject(fn()=>freshKnockout(['A','B','C']),'invalid tournament team count rejected');
+reject(fn()=>freshKnockout(['A']),'one-team tournament rejected');
+reject(fn()=>freshKnockout(array_map(fn($i)=>'Team '.$i,range(1,33))),'over-limit tournament rejected');
 reject(fn()=>freshKnockout(['Alpha',' alpha ']),'duplicate team names rejected');
 $g=freshKnockout(['Alpha','Beta']);
 ok(isKnockout($g)&&matchCount($g)===1&&count(questionSetKeys($g))===1,'single match selects one question');
@@ -210,4 +211,34 @@ for($i=0;$i<33;$i++){
 reject(fn()=>randomizedQuestions($used,[],true,3),'no tournament duplicates when fewer than three unused questions remain');
 $last=randomizedQuestions($used,[],true,1);
 ok(count($last['rounds'])===1&&!in_array(questionKey($last['rounds'][0]['question']),$used,true),'remaining single question usable in two-team match');
+// Every supported count plays exactly N-1 matches. A BYE never consumes a question.
+for($count=2;$count<=32;$count++){
+    $names=array_map(fn($i)=>'Team '.$i,range(1,$count));
+    $g=freshKnockout($names);
+    $plan=knockoutPlan($g);
+    ok(count($plan['matches'])===$count-1&&count($plan['byes'])===knockoutSize($count)-$count,'correct bracket size '.$count);
+    ok(count(questionSetKeys($g))===$count-1,'exact question allocation '.$count);
+    $g['rounds']=randomizedQuestions([],[],true,$count-1)['rounds'];
+    action($g,'configure_start',['names'=>$names,'settings'=>['answerSeconds'=>10]]);
+    $eliminated=[];
+    for($i=0;$i<$count-1;$i++){
+        $ids=$g['participants'];
+        ok($g['round']===$i&&$g['scores']===[0,0]&&$g['bank']===0&&$ids[0]!==$ids[1]&&!array_intersect($ids,$eliminated),'fresh legal matchup '.$count.'/'.$i);
+        $winner=$i%2;
+        threeSweep($g,$winner);
+        $eliminated[]=$ids[1-$winner];
+        ok($g['matchResults'][$i]['winner']===$ids[$winner]&&$g['scores'][$winner]===100,'correct winner '.$count.'/'.$i);
+        if($i<$count-2){
+            ok($g['champion']===null,'no premature champion');
+            action($g,'next');
+        }
+    }
+    ok(count(array_unique($eliminated))===$count-1&&!in_array($g['champion'],$eliminated,true)&&count($g['matchResults'])===$count-1,'single surviving champion '.$count);
+    reject(fn()=>hostAction($g,'next',[]),'completed tournament locked '.$count);
+}
+$g=freshKnockout(['A','B','C','D','E','F']);$before=$g['bracket'];
+action($g,'configure_generate',['names'=>$g['teams'],'settings'=>['answerSeconds'=>10]]);
+ok($g['bracket']===$before&&count(questionSetKeys($g))===5,'regeneration preserves random draw and five match questions');
+$legacy=freshKnockout(['A','B','C','D']);unset($legacy['bracket']);
+ok(knockoutParticipants($legacy,0)===[0,1],'previous four-team format preserved');
 echo "All $n engine checks passed.\n";
