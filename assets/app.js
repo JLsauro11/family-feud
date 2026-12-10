@@ -120,7 +120,7 @@ function effect(name){
     return 0;
 }
 function roundWinSoundAfter(delay,revision){
-    setTimeout(()=>{if(sound&&state?.revision===revision&&state.phase==='round_end')effect('round_win');},delay);
+    setTimeout(()=>{if(sound&&state?.revision===revision&&state.phase==='round_end')effect(state.mode==='three_round'&&state.winner!==null?'winner':'round_win');},delay);
 }
 $('sound').addEventListener('click',async()=>{
     const button=$('sound');button.disabled=true;
@@ -368,7 +368,7 @@ function apply(next){
                 const duration=effect(newAnswers.includes(0)?'top':'correct');
                 if(next.event==='round_win')roundWinSoundAfter(Math.max(470,duration+80),next.revision);
             }else if(next.event==='round_win'&&prior?.phase==='steal'&&next.roundWinner!==prior.playing){const duration=effect('correct');roundWinSoundAfter(Math.max(420,duration+80),next.revision);}
-            else effect(next.event);
+            else effect(next.event==='round_win'&&next.mode==='three_round'&&next.winner!==null?'winner':next.event);
         }
     }
     tick();
