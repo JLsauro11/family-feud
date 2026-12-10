@@ -215,6 +215,7 @@
     window.feudSoundboard={
         mount,
         isBusy:()=>busyBoard,
+        onGameReset(){stopCustom();},
         onSoundChange(enabled){
             if(!enabled){stopCustom();if(view==='display')lastSeq=null;}
             updateControls();void poll();
