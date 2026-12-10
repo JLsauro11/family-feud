@@ -223,7 +223,10 @@ function setup(s){
     const previewGroup=(items,title,roundLabel)=>'<section class="preview-group"><h4>'+esc(title)+'</h4>'+items.map((q,i)=>'<article class="preview-question"><div class="preview-round">'+esc(roundLabel(i))+'</div><p class="preview-prompt">'+esc(q.question)+'</p><div class="preview-answer-heading"><span>Answer</span><span>Points</span></div><ol class="preview-answers">'+(Array.isArray(q.answers)?q.answers:[]).map(a=>'<li><span>'+esc(a.text)+'</span><strong>'+esc(a.points)+'</strong></li>').join('')+'</ol></article>').join('')+'</section>';
     const preview='<details id="question-preview" class="question-preview" open><summary>View Questions &amp; Answers <span class="preview-count">'+(regular.length+fast.length)+'</span></summary><div class="question-preview-content"><p class="host-tips preview-private">Private host preview · These answers and points are not shown on the audience display.</p>'+((regular.length||fast.length)?previewGroup(regular,knockout?'Match questions':'Regular rounds',i=>knockout?(s.bracket?.matches?.[i]?.label??(teams.length===2?'Single Match':i===2?'Championship':'Semifinal '+(i+1))):i===(three?3:4)?'Sudden Death':'Round '+(i+1))+(pointsMode?'':previewGroup(fast,'Fast Money',i=>'Question '+(i+1))):'<p class="muted">Question preview is unavailable. Reconnect to the server and try again.</p>')+'</div></details>';
     const field=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" required name="'+key+'" value="'+s.settings[key]+'"></label>';
-    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid'+(knockout?' team-entry-grid':'')+'">'+teams.map((name,i)=>'<label>Team '+(i<26?String.fromCharCode(65+i):String(i+1))+'<input required maxlength="80" name="team'+i+'" value="'+esc(name)+'"></label>').join('')+'</div><div class="settings">'+(pointsMode?field('answerSeconds','Seconds per answer (both teams)',3,60):field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400))+'</div>'+(knockout?'<div class="notice"><strong>Single-elimination · One question per match</strong><br>'+(teams.length>2?'Winners advance through the bracket. '+(s.bracket?.byes?.length?'Randomly drawn BYEs advance without playing. ':'')+'Every match starts at zero.':'Two teams, one question, one winner.')+' Each board has 100 points at ×1. Three strikes allow one steal; a successful steal wins the current bank including its answer points. Same answer time for both teams. No bonus rounds.</div>':three?'<div class="notice"><strong>Three-round points competition</strong><br>All 3 questions are worth up to 100 points each. Both teams face off each round, with equal answer and steal time. Three strikes allow one steal; a successful steal includes its answer points. Highest total after Round 3 wins. Sudden death only for a tie.</div>':'<label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label>')+'<div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p class="host-tips question-build">Question Preview v6 · Flexible knockout</p><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set before starting. Save &amp; Start Game marks '+(knockout?(teams.length>2?'all '+(teams.length-1)+' match questions':'the selected match question'):three?'all four selected questions (including the reserve)':'all ten questions')+' as used across every device until an authorized reset. Previewing or saving configuration alone does not consume questions. AI is used when available; otherwise unused questions come from the random bank.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button> <button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite">Testing only · Reset makes previously used questions available again.</p>'+preview+'</div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
+    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid'+(knockout?' team-entry-grid':'')+'">'+teams.map((name,i)=>'<label>Team '+(i<26?String.fromCharCode(65+i):String(i+1))+'<input required maxlength="80" name="team'+i+'" value="'+esc(name)+'"></label>').join('')+'</div><div class="settings">'+(pointsMode?field('answerSeconds','Seconds per answer (both teams)',3,60):field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400))+'</div>'+(knockout?'<div class="notice"><strong>Single-elimination · One question per match</strong><br>'+(teams.length>2?'Winners advance through the bracket. '+(s.bracket?.byes?.length?'Randomly drawn BYEs advance without playing. ':'')+'Every match starts at zero.':'Two teams, one question, one winner.')+' Each board has 100 points at ×1. Three strikes allow one steal; a successful steal wins the current bank including its answer points. Same answer time for both teams. No bonus rounds.</div>':three?'<div class="notice"><strong>Three-round points competition</strong><br>All 3 questions are worth up to 100 points each. Both teams face off each round, with equal answer and steal time. Three strikes allow one steal; a successful steal includes its answer points. Highest total after Round 3 wins. Sudden death only for a tie.</div>':'<label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label>')+'<div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p class="host-tips question-build">Question Preview v7 · New game reset</p><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set before starting. Save &amp; Start Game marks '+(knockout?(teams.length>2?'all '+(teams.length-1)+' match questions':'the selected match question'):three?'all four selected questions (including the reserve)':'all ten questions')+' as used across every device until an authorized reset. Previewing or saving configuration alone does not consume questions. AI is used when available; otherwise unused questions come from the random bank.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button><p class="host-tips">To clear used-question history during testing, return to the main lobby.</p>'+preview+'</div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
+}
+function resetGameControls(){
+    return '<div class="actions reset-game-actions">'+button('⟳ Reset Game','reset_game','gold')+'<a class="reset-lobby-link" href="index.php">Return to lobby ↗</a></div><p class="host-tips reset-game-hint">Start a new game with unused questions. Same game code, teams and audience link.</p>';
 }
 function controls(s){
     let html='';
@@ -241,7 +244,7 @@ function controls(s){
             const result=three&&s.round===3?'<strong>'+esc(s.names[s.roundWinner])+'</strong> wins the tie-breaker. Final scores stay unchanged.':'<strong>'+esc(s.names[s.roundWinner])+'</strong> earns '+s.bank+' points. Scores are final for this round.';
             html='<div class="notice">'+result+'</div>'+(knockout?'<div class="notice"><strong>'+(s.champion!==null?(s.teams.length>2?'CHAMPION: ':'MATCH WINNER: '):'ADVANCES TO '+advanceLabel(s)+': ')+esc(s.names[s.roundWinner])+'</strong><br>Match score: '+s.scores[0]+' – '+s.scores[1]+'</div>':three&&s.winner!==null?'<div class="notice"><strong>GAME WINNER: '+esc(s.names[s.winner])+'</strong><br>Final score: '+s.scores[0]+' – '+s.scores[1]+'</div>':three&&s.round===2?'<div class="notice">Scores are tied. First top answer in sudden death wins.</div>':'')+'<div class="notice review-status"><strong>'+remaining+' unrevealed answer'+(remaining===1?'':'s')+'</strong><br>Click any hidden answer on the private board to reveal it to the audience without awarding points.</div>';
             if(remaining)html+='<div class="actions">'+button('Reveal all remaining ('+remaining+')','review_all','ghost')+'</div>';
-            if((knockout&&s.champion!==null)||(three&&s.winner!==null))html+='<div class="notice">Game complete. Results are saved.</div><a href="index.php">Return to lobby ↗</a>';
+            if((knockout&&s.champion!==null)||(three&&s.winner!==null))html+='<div class="notice">Game complete. Results are saved.</div>'+resetGameControls();
             else html+='<div class="actions">'+button(knockout?'Start '+matchLabel(s,s.round+1).toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()):three?(s.round===2?'Start Sudden Death':'Next round'):(s.winner!==null?'Go to Fast Money':s.round===3?'Start Sudden Death':'Next round'),'next','gold')+'</div>';
             break;}
 
@@ -250,7 +253,7 @@ function controls(s){
             const p=s.phase==='fast1'?0:1;
             html='<p>Ask the questions in order. Choose the matching survey answer (or Pass / No match). Scores are revealed when the player is finished.</p><div class="stack">'+s.fastQuestions.map((q,i)=>'<label>'+esc((i+1)+'. '+q.question)+'<select data-fast-q="'+i+'"><option value="">Pass / No match</option>'+q.answers.map((a,j)=>'<option value="'+j+'" '+(s.fastPicks[p][i]===j?'selected':'')+' '+(p===1&&s.fastPicks[0][i]===j?'disabled':'')+'>'+esc(a.text)+' · '+a.points+(p===1&&s.fastPicks[0][i]===j?' (duplicate)':'')+'</option>').join('')+'</select></label>').join('')+'</div><div class="actions">'+button('Finish & reveal Player '+(p+1),'fast_finish','gold')+'</div><div class="notice">Host adjudicates the time limit; answer entries remain available after timeout so the host can record answers already given.</div>';
             break;}
-        case 'complete':html='<div class="notice">Game complete. The results are saved. Create another game in the lobby.</div><a href="index.php">Return to lobby ↗</a>';break;
+        case 'complete':html='<div class="notice">Game complete. Results are saved.</div>'+resetGameControls();break;
     }
     if(s.timerAvailable){
         const running=s.deadline!==null;
@@ -276,16 +279,30 @@ function bracketSummary(s){
     const byes=s.bracket?.byes??[];
     return '<details class="card bracket-summary"'+(s.phase==='setup'?' open':'')+'><summary>'+s.teams.length+'-team bracket · '+s.matchResults.length+'/'+plan.length+' finished</summary><div class="bracket-scroll">'+(byes.length?'<div class="bracket-line bracket-byes"><span>FIRST STAGE BYES · RANDOM DRAW</span><strong>'+byes.map(name).join(', ')+'</strong><small>Advance automatically · no question or points</small></div>':'')+plan.map(line).join('')+(s.champion===null?'':'<div class="bracket-champion">CHAMPION · '+name(s.champion)+'</div>')+'</div></details>';
 }
+function completedRunsSummary(s){
+    const runs=s.completedRuns??[];
+    if(!runs.length)return '';
+    const rows=runs.slice().reverse().map(run=>{
+        const winner=run.teams[run.winner]??'—';
+        const last=run.matchResults?.[run.matchResults.length-1];
+        const names=last?last.participants.map(id=>run.teams[id]):run.teams.slice(0,2);
+        const scores=last?.scores??run.finalScores;
+        return '<div class="bracket-line"><span>GAME '+run.run+'</span><strong>'+esc(winner)+' wins</strong><small>'+names.map((name,i)=>esc(name)+' '+esc(scores[i])).join(' · ')+'</small></div>';
+    }).join('');
+    return '<details class="card bracket-summary previous-runs"><summary>Previous results ('+runs.length+')</summary><div class="bracket-scroll">'+rows+'</div></details>';
+}
 function renderHost(s){
     const previewOpen=app.querySelector('#question-preview')?.open??true;
     const previewScroll=app.querySelector('.question-preview-content')?.scrollTop||0;
-    const bracketOpen=app.querySelector('.bracket-summary')?.open??s.phase==='setup';
+    const bracketOpen=s.event==='game_reset'?true:(app.querySelector('.bracket-summary:not(.previous-runs)')?.open??s.phase==='setup');
+    const previousRunsOpen=app.querySelector('.previous-runs')?.open??false;
     app.classList.toggle('host-live',s.phase!=='setup');
-    app.innerHTML='<div class="roundbar host-session-bar"><div class="host-session-id"><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><div class="host-session-tools">'+shareLinks(s)+'<a class="host-lobby-link" href="index.php">Lobby ↗</a></div></div>'+score(s)+'<div id="host-soundboard-dock"></div><div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack">'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Review the questions, then use Save &amp; start game. Open the LED wall from the toolbar. Enable sound on only one device.</p></section>':controls(s))+bracketSummary(s)+'</aside></div>';
+    app.innerHTML='<div class="roundbar host-session-bar"><div class="host-session-id"><span class="eyebrow">Private host console</span><h2>Game '+esc(code)+'</h2></div><div class="host-session-tools">'+shareLinks(s)+'<a class="host-lobby-link" href="index.php">Lobby ↗</a></div></div>'+score(s)+'<div id="host-soundboard-dock"></div><div class="host-grid"><div class="stack">'+(s.phase==='setup'?setup(s):isFast(s)?fastBoard(s,true):answerBoard(s,true))+'</div><aside class="sidebar stack">'+(s.phase==='setup'?'<section class="card"><h2>Ready to play?</h2><p class="muted">Review the questions, then use Save &amp; start game. Open the LED wall from the toolbar. Enable sound on only one device.</p></section>':controls(s))+bracketSummary(s)+completedRunsSummary(s)+'</aside></div>';
     const details=app.querySelector('#question-preview'),content=app.querySelector('.question-preview-content');
     if(details)details.open=previewOpen;
     if(content&&previewOpen)content.scrollTop=previewScroll;
-    const bracket=app.querySelector('.bracket-summary');if(bracket)bracket.open=bracketOpen;
+    const bracket=app.querySelector('.bracket-summary:not(.previous-runs)');if(bracket)bracket.open=bracketOpen;
+    const previousRuns=app.querySelector('.previous-runs');if(previousRuns)previousRuns.open=previousRunsOpen;
     window.feudSoundboard?.mount();
 }
 function renderDisplay(s){
@@ -378,6 +395,9 @@ function apply(next){
     clockOffset=next.serverNow-Date.now();state=next;
     if(next.revision!==lastRevision){
         const previous=lastRevision;lastRevision=next.revision;
+        if(prior&&(prior.runNumber??1)!==(next.runNumber??1)){
+            hideStrikePopup();stopAnswerSound();window.feudSoundboard?.onGameReset?.();
+        }
         if(view==='host'){renderHost(next);syncControls();}else if(view==='display'){renderDisplay(next);animateShow(prior,next);}
         if(next.event==='undo'||(prior&&prior.round!==next.round))hideStrikePopup();
         const p=next.strikePopup;
@@ -433,14 +453,13 @@ async function mutate(action,data={}){
     }
     finally{busy=false;syncControls();refresh();}
 }
-function confirmQuestionHistoryReset(){
-    const message='Reset the used-question history? Previously used questions will become available again. Existing games and scores will not be deleted.';
+function confirmResetDialog(title,message){
     return new Promise(resolve=>{
         const dialog=document.createElement('dialog');
         dialog.className='card history-reset-dialog';
         dialog.setAttribute('aria-labelledby','history-reset-title');
         dialog.setAttribute('aria-describedby','history-reset-description');
-        dialog.innerHTML='<form method="dialog"><h2 id="history-reset-title">Reset Question History?</h2><p id="history-reset-description" class="muted">'+esc(message)+'</p><div class="actions history-reset-actions"><button type="submit" value="cancel" class="ghost" autofocus>Cancel</button><button type="submit" value="yes" class="danger">Yes</button></div></form>';
+        dialog.innerHTML='<form method="dialog"><h2 id="history-reset-title">'+esc(title)+'</h2><p id="history-reset-description" class="muted">'+esc(message)+'</p><div class="actions history-reset-actions"><button type="submit" value="cancel" class="ghost" autofocus>Cancel</button><button type="submit" value="yes" class="danger">Yes</button></div></form>';
         dialog.returnValue='cancel';
         dialog.addEventListener('close',()=>{
             const confirmed=dialog.returnValue==='yes';
@@ -451,8 +470,21 @@ function confirmQuestionHistoryReset(){
         dialog.showModal();
     });
 }
+function confirmQuestionHistoryReset(){
+    return confirmResetDialog('Reset Question History?','Reset the used-question history? Previously used questions will become available again. Existing games and scores will not be deleted.');
+}
+let gameResetPending=false;
+async function resetGameFromUI(){
+    if(busy||gameResetPending||view!=='host'||!state||!online)return;
+    const revision=state.revision;gameResetPending=true;
+    try{
+        if(!await confirmResetDialog('Reset Game?','Start a new game with unused questions and zero scores? Previous results and the question history will be kept.'))return;
+        if(state?.revision!==revision){toast('Game changed. Review the result and try again.',true);return;}
+        if(await mutate('reset_game',{confirm:'RESET_GAME'}))toast('New game ready · review the fresh questions.');
+    }finally{gameResetPending=false;}
+}
 async function resetHistoryFromUI(){
-    if(busy||view==='display')return;
+    if(busy||view!=='lobby')return;
     busy=true;syncControls();
     try{
         if(!await confirmQuestionHistoryReset())return;
@@ -470,6 +502,7 @@ document.addEventListener('click',async e=>{
     if(copy){try{await navigator.clipboard.writeText(copy.dataset.copy);toast('Link copied.');}catch{window.prompt('Copy this link:',copy.dataset.copy);}return;}
     const btn=e.target.closest('button[data-act]');if(!btn||btn.disabled)return;
     const act=btn.dataset.act,data={};
+    if(act==='reset_game'){await resetGameFromUI();return;}
     if(act==='answer'||act==='review_reveal')data.index=Number(btn.dataset.index);
     if(act==='manual_buzz')data.team=Number(btn.dataset.team);
     if(act==='choose')data.choice=btn.dataset.choice;
