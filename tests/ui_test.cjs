@@ -82,9 +82,9 @@ test('host setup shows all generated questions and answers in a compact read-onl
  const markup=render(config);
  assert(markup.includes('View Questions &amp; Answers'));
  assert(markup.includes('class="question-preview" open'));
- assert(markup.includes('Question Preview v6'));
+ assert(markup.includes('Question Preview v7'));
  assert(markup.includes('marks all ten questions as used'));
- assert(markup.includes('data-reset-history'));
+ assert(!markup.includes('data-reset-history'));
  assert(markup.includes('Reset Question History'));
  assert(markup.includes('Sudden Death'));
  assert(markup.includes('Private host preview'));
@@ -109,7 +109,7 @@ test('reset button is available in lobby even without a game',()=>{
  assert(app.innerHTML.includes('Testing tools'));
  assert(app.innerHTML.includes('data-reset-history'));
  assert(app.innerHTML.includes('Reset Question History'));
- const confirmation=js.slice(js.indexOf('function confirmQuestionHistoryReset()'),js.indexOf('async function resetHistoryFromUI()'));
+ const confirmation=js.slice(js.indexOf('function confirmResetDialog('),js.indexOf('function confirmQuestionHistoryReset()'));
  assert(confirmation.includes('value="yes" class="danger">Yes</button>'));
  assert(confirmation.includes('value="cancel" class="ghost" autofocus>Cancel</button>'));
  assert(confirmation.includes("dialog.returnValue==='yes'"));
@@ -347,5 +347,23 @@ test('six-team bracket displays byes, next stage and championship',()=>{
  assert(setup.includes('name="team5"'));
  assert(setup.includes('5 matches'));
  assert(setup.includes('all 5 match questions'));
+});
+test('reset game is shown only after the complete match or tournament',()=>{
+ const src=js.slice(js.indexOf('function button('),js.indexOf('function renderHost(s)'));
+ const r=new Function('esc',src+'\nreturn {controls,completedRunsSummary};')(esc);
+ const final={...s,mode:'knockout',phase:'round_end',teams:['Alpha','Beta','Gamma','Delta'],names:['Alpha','Gamma'],round:2,champion:0,winner:0,roundWinner:0,scores:[75,0],matchResults:[],canUndo:true};
+ const complete=r.controls(final);
+ assert(complete.includes('data-act="reset_game"'));
+ assert(complete.includes('Reset Game'));
+ assert(!complete.includes('data-reset-history'));
+ const semi={...final,round:0,champion:null,winner:null};
+ assert(!r.controls(semi).includes('data-act="reset_game"'));
+ assert(!r.controls({...final,phase:'play',champion:null,winner:null}).includes('data-act="reset_game"'));
+ assert(r.controls({...final,mode:'legacy',phase:'complete'}).includes('data-act="reset_game"'));
+ const previous=r.completedRunsSummary({completedRuns:[{run:1,teams:['A','B','C','D'],winner:2,finalScores:[0,75],matchResults:[{participants:[0,2],scores:[0,75]}]}]});
+ assert(previous.includes('C wins')&&previous.includes('A 0 · C 75'));
+ assert(js.includes("mutate('reset_game',{confirm:'RESET_GAME'})"));
+ assert(js.includes("if(busy||view!=='lobby')return;"));
+ assert(js.includes("prior.runNumber??1"));
 });
 console.log('All '+n+' UI checks passed.');
