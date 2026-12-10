@@ -570,3 +570,10 @@ body.display .show-scores .bank .multiplier-badge{max-width:100%;text-align:cent
 .bracket-scroll{max-height:min(38vh,21rem);overflow-y:auto;overscroll-behavior:contain;padding-right:.25rem}
 .bracket-line.bracket-active{border-left:2px solid var(--red);padding-left:.5rem}
 .bracket-byes>span{color:#f1cc6b}
+
+/* Reset game controls keep the completed-game panel compact. */
+body.host .reset-game-actions{align-items:center;flex-wrap:wrap}
+body.host .reset-game-actions button[data-act="reset_game"]{flex:1;min-width:130px}
+body.host .reset-lobby-link{font-size:.78rem;padding:.35rem;white-space:nowrap}
+body.host .host-controls .reset-game-hint{font-size:.72rem;color:var(--muted)}
+body.host .previous-runs{padding:.65rem .8rem}
