@@ -111,7 +111,8 @@ function reserveStartedQuestions(PDO $pdo,string $code,array $s): void {
     if(!$pdo->inTransaction())throw new LogicException('Question history must be saved with the game start.');
     lockQuestionHistory($pdo);
     $keys=questionSetKeys($s);
-    insist(count($keys)===10&&count(array_unique($keys))===10,'The selected set must contain ten distinct questions. Generate Random Questions before starting.');
+    $expected=isThreeRound($s)?4:10;
+    insist(count($keys)===$expected&&count(array_unique($keys))===$expected,'The selected set must contain '.$expected.' distinct questions. Generate Random Questions before starting.');
     // Consistent insertion order reduces deadlocks on overlapping sets.
     sort($keys,SORT_STRING);
     foreach($keys as $key)insertHistoryKey($pdo,$key,$code,true);
