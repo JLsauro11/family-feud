@@ -82,7 +82,7 @@ test('host setup shows all generated questions and answers in a compact read-onl
  const markup=render(config);
  assert(markup.includes('View Questions &amp; Answers'));
  assert(markup.includes('class="question-preview" open'));
- assert(markup.includes('Question Preview v5'));
+ assert(markup.includes('Question Preview v6'));
  assert(markup.includes('marks all ten questions as used'));
  assert(markup.includes('data-reset-history'));
  assert(markup.includes('Reset Question History'));
@@ -264,16 +264,23 @@ test('new game results display overall winner even if the other team won the las
  r.renderDisplay({...tie,round:3,winner:1,roundWinner:1,bank:0});
  assert(app.innerHTML.includes('WON TIE-BREAK'));
 });
-test('lobby offers single match and four-team tournament',()=>{
+test('lobby offers presets and a custom 2–32 team count',()=>{
  const app={innerHTML:''};
  const lobby=js.slice(js.indexOf('function renderLobby()'),js.indexOf('let lastTimerDeadline'));
  new Function('app','connection',lobby+'\nrenderLobby();')(app,()=>{});
- assert(app.innerHTML.includes('name="teamCount"'));
- assert(app.innerHTML.includes('4 teams · Knockout tournament'));
- assert(app.innerHTML.includes('id="extra-teams" hidden'));
- assert(app.innerHTML.includes('name="team2"'));
- assert(app.innerHTML.includes('name="team3"'));
- assert(js.includes("if(fd.get('teamCount')==='4')body.names.push"));
+ for(const n of [2,4,6,8])assert(app.innerHTML.includes('<option value="'+n+'">'));
+ assert(app.innerHTML.includes('value="custom"'));
+ assert(app.innerHTML.includes('id="custom-team-wrap" hidden'));
+ assert(app.innerHTML.includes('min="2" max="32"'));
+ const source=js.slice(js.indexOf('function selectedTeamCount(form)'),js.indexOf('const lobbyTeamDrafts='));
+ const choose=new Function(source+'return selectedTeamCount;')();
+ for(let n=2;n<=32;n++)assert.equal(choose(new Map([['teamCount','custom'],['customCount',String(n)]])),n);
+ for(const bad of ['1','33','2.5','','abc']){
+  let failed=false;try{choose(new Map([['teamCount','custom'],['customCount',bad]]));}catch{failed=true;}
+  assert(failed,'invalid custom team count accepted');
+ }
+ assert(js.includes("body.names=Array.from({length:count}"));
+ assert(js.includes("data={names:Array.from({length:count}"));
 });
 test('knockout setup reserves only the actual match questions',()=>{
  const setupSrc=js.slice(js.indexOf('function setup(s)'),js.indexOf('function controls(s)'));
@@ -311,5 +318,34 @@ test('knockout semifinal advances winner and final shows champion',()=>{
  r.renderDisplay(single);
  assert(app.innerHTML.includes('MATCH WINNER</span><strong>A</strong>'));
  assert(!r.controls(single).includes('data-act="next"'));
+});
+test('six-team bracket displays byes, next stage and championship',()=>{
+ const src=js.slice(js.indexOf('function button('),js.indexOf('function renderHost(s)'));
+ const display=js.slice(js.indexOf('function renderDisplay(s)'),js.indexOf('function renderLobby()'));
+ const app={innerHTML:''};
+ const r=new Function('esc','app',src+'\n'+display+'\nreturn {renderDisplay,controls,bracketSummary,setup};')(esc,app);
+ const teams=['A','B','C','D','E','F'];
+ const matches=[
+  {label:'QUARTERFINAL 1',stage:'QUARTERFINAL',sources:[{team:2},{team:3}]},
+  {label:'QUARTERFINAL 2',stage:'QUARTERFINAL',sources:[{team:4},{team:5}]},
+  {label:'SEMIFINAL 1',stage:'SEMIFINAL',sources:[{team:0},{winner:0}]},
+  {label:'SEMIFINAL 2',stage:'SEMIFINAL',sources:[{team:1},{winner:1}]},
+  {label:'CHAMPIONSHIP',stage:'CHAMPIONSHIP',sources:[{winner:2},{winner:3}]}
+ ];
+ const q={question:'Question',answers:[{text:'Answer',points:100}]};
+ const g={...s,mode:'knockout',phase:'round_end',round:0,teams,names:['C','D'],participants:[2,3],champion:null,winner:null,roundWinner:0,scores:[60,0],bank:60,matchResults:[{winner:2,scores:[60,0]}],bracket:{matches,byes:[0,1]},rounds:Array(5).fill(q),fastQuestions:[],settings:{answerSeconds:10}};
+ r.renderDisplay(g);
+ assert(app.innerHTML.includes('ADVANCES TO SEMIFINAL</span><strong>C</strong>'));
+ assert(r.controls(g).includes('Start Quarterfinal 2'));
+ const bracket=r.bracketSummary(g);
+ assert(bracket.includes('FIRST STAGE BYES · RANDOM DRAW'));
+ assert(bracket.includes('A, B'));
+ assert(bracket.includes('1/5 finished'));
+ assert(bracket.includes('A vs C'));
+ const setup=r.setup(g);
+ assert.equal(count(setup,/class="preview-question"/g),5);
+ assert(setup.includes('name="team5"'));
+ assert(setup.includes('5 matches'));
+ assert(setup.includes('all 5 match questions'));
 });
 console.log('All '+n+' UI checks passed.');
