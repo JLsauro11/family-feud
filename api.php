@@ -77,24 +77,34 @@ function questionKey(string $text): string {
     return function_exists('mb_strtolower')?mb_strtolower($normalized,'UTF-8'):strtolower($normalized);
 }
 function isThreeRound(array $s): bool {return ($s['mode']??'legacy')==='three_round';}
-function isSuddenDeath(array $s): bool {return $s['round']===(isThreeRound($s)?3:4);}
-function validateThreeRoundQuestions(mixed $questions): array {
-    $out=validateQuestions($questions,4);
+function isKnockout(array $s): bool {return ($s['mode']??'legacy')==='knockout';}
+function isPointsMode(array $s): bool {return isThreeRound($s)||isKnockout($s);}
+function matchCount(array $s): int {return count($s['teams']??[])===4?3:1;}
+function isSuddenDeath(array $s): bool {return !isKnockout($s)&&$s['round']===(isThreeRound($s)?3:4);}
+function validateTeamNames(mixed $names,?int $count=null): array {
+    insist(is_array($names)&&array_is_list($names)&&in_array(count($names),[2,4],true)&&($count===null||count($names)===$count),'Two or four team names required.');
+    $out=array_map(fn($name)=>cleanText($name,80),$names);
+    $keys=array_map(fn($name)=>function_exists('mb_strtolower')?mb_strtolower(trim(preg_replace('/\\s+/u',' ',$name)??$name),'UTF-8'):strtolower(trim(preg_replace('/\\s+/u',' ',$name)??$name)),$out);
+    insist(count(array_unique($keys))===count($out),'Team names must be distinct.');
+    return $out;
+}
+function validateThreeRoundQuestions(mixed $questions,int $count=4): array {
+    $out=validateQuestions($questions,$count);
     $keys=[];
     foreach($out as $q){
         $points=array_column($q['answers'],'points');
         insist(array_sum($points)===100&&$points[0]>$points[1],'Each question must have 100 total points and a unique top answer.');
         $keys[]=questionKey($q['question']);
     }
-    insist(count(array_unique($keys))===4&&!in_array('',$keys,true),'Four distinct questions required.');
+    insist(count(array_unique($keys))===$count&&!in_array('',$keys,true),$count.' distinct questions required.');
     return $out;
 }
-function randomizedQuestions(array $recent=[],array $avoid=[],bool $three=false): array {
+function randomizedQuestions(array $recent=[],array $avoid=[],bool $three=false,int $matches=0): array {
     $bank=feudQuestionBank();$out=[];
     if($three)$bank=['rounds'=>array_values(array_filter(array_merge($bank['rounds'],$bank['fast']),function($q){
         $p=array_column($q['answers'],'points');return count($p)>=3&&count($p)<=8&&array_sum($p)===100&&$p[0]>$p[1];
     }))];
-    $count=$three?4:5;
+    $count=$matches>0?$matches:($three?4:5);
     // Started questions are always excluded; unstarted previews are only a preference.
     $used=array_fill_keys($recent,true);$draft=array_fill_keys($avoid,true);
     foreach($bank as $type=>$pool){
@@ -107,12 +117,12 @@ function randomizedQuestions(array $recent=[],array $avoid=[],bool $three=false)
             $used[$key]=true;$selected[]=$q;if(count($selected)===$count)break;
         }
         insist(count($selected)===$count,'Not enough unused questions to build a complete game. Add new questions to the bank or enable live AI and try again. Used questions will not be recycled.');
-        $out[$type]=$three?validateThreeRoundQuestions($selected):validateQuestions($selected,5,$type==='fast');
+        $out[$type]=$three?validateThreeRoundQuestions($selected,$count):validateQuestions($selected,5,$type==='fast');
     }
     if($three)$out['fast']=[];
     return $out;
 }
-function generatedQuestions(array $cfg,array $recent,bool $three=false): ?array {
+function generatedQuestions(array $cfg,array $recent,bool $three=false,int $matches=0): ?array {
     // Public game creation never incurs API costs unless the server owner opts in.
     $key=$cfg['openai_api_key']??'';
     if(($cfg['ai_questions_enabled']??false)!==true||!is_string($key)||$key===''||!function_exists('curl_init'))return null;
@@ -127,6 +137,7 @@ function generatedQuestions(array $cfg,array $recent,bool $three=false): ?array 
         ftruncate($lock,0);rewind($lock);fwrite($lock,(string)time());fflush($lock);
         $prompt='Create a family-friendly Filipino Family Feud game with exactly five regular survey-style questions (the fifth is sudden death) and five distinct Fast Money questions. All questions and answers in natural Tagalog or common Filipino English. Mix daily life, food, work, family, travel and occasional motorcycle topics. Avoid controversial, personal, or adult topics. Give 4–6 distinct plausible answers per question with positive integer illustrative popularity points summing to exactly 100; no tie for top answer. These are fictional estimates, not actual survey results. Return only a JSON object {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[...]}. Avoid these normalized recent question texts: '.json_encode(array_slice($recent,0,100),JSON_UNESCAPED_UNICODE);
         if($three)$prompt='Create exactly four distinct, family-friendly Filipino Family Feud survey questions, three scoring rounds and one sudden-death reserve. Natural Tagalog or Filipino English. For every question give 3–8 distinct plausible answers with positive integer illustrative points summing to exactly 100 and a unique highest-ranked answer. No personal, controversial or adult topics. These are fictional estimates, not survey data. Return JSON only: {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[]}. Avoid these question texts: '.json_encode(array_slice($recent,0,100),JSON_UNESCAPED_UNICODE);
+        if($matches>0)$prompt='Create exactly '.$matches.' distinct family-friendly Filipino Family Feud survey questions for separate single-question knockout matches. Each question needs 4–6 plausible distinct answers, positive integer illustrative popularity points summing to exactly 100 and a unique highest-ranked answer. Use natural Tagalog or Filipino English, comparable difficulty, no sensitive topics. These are fictional estimates, not survey results. Return JSON only: {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[]}. Avoid these normalized question texts: '.json_encode(array_slice($recent,0,100),JSON_UNESCAPED_UNICODE);
         $body=['model'=>(string)($cfg['openai_model']??'gpt-4o-mini'),'messages'=>[['role'=>'system','content'=>'Return valid JSON only. Create safe Filipino survey game questions.'],['role'=>'user','content'=>$prompt]],'response_format'=>['type'=>'json_object'],'max_completion_tokens'=>3000];
         $ch=curl_init('https://api.openai.com/v1/chat/completions');
         if(!$ch)return null;
@@ -137,7 +148,7 @@ function generatedQuestions(array $cfg,array $recent,bool $three=false): ?array 
         if(!is_string($raw)||$status!==200)return null;
         $res=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
         $data=json_decode($res['choices'][0]['message']['content']??'',true,64,JSON_THROW_ON_ERROR);
-        $out=$three?['rounds'=>validateThreeRoundQuestions($data['rounds']??null),'fast'=>[]]:['rounds'=>validateQuestions($data['rounds']??null,5),'fast'=>validateQuestions($data['fast']??null,5,true)];
+        $out=$three?['rounds'=>validateThreeRoundQuestions($data['rounds']??null,$matches>0?$matches:4),'fast'=>[]]:['rounds'=>validateQuestions($data['rounds']??null,5),'fast'=>validateQuestions($data['fast']??null,5,true)];
         $seen=array_fill_keys($recent,true);
         foreach(array_merge($out['rounds'],$out['fast']) as $q){
             $id=questionKey($q['question']);if(isset($seen[$id])||$id==='')return null;$seen[$id]=true;
@@ -149,9 +160,9 @@ function generatedQuestions(array $cfg,array $recent,bool $three=false): ?array 
     finally{flock($lock,LOCK_UN);fclose($lock);}
 }
 function replaceQuestionSet(array &$s,array $cfg,array $recent=[],array $avoid=[]): void {
-    $three=isThreeRound($s);
-    $ai=generatedQuestions($cfg,array_values(array_unique(array_merge($avoid,$recent))),$three);
-    $set=$ai??randomizedQuestions($recent,$avoid,$three);
+    $three=isPointsMode($s);$matches=isKnockout($s)?matchCount($s):0;
+    $ai=generatedQuestions($cfg,array_values(array_unique(array_merge($avoid,$recent))),$three,$matches);
+    $set=$ai??randomizedQuestions($recent,$avoid,$three,$matches);
     $s['rounds']=$set['rounds'];$s['fastQuestions']=$set['fast'];
     $s['questionSource']=$ai!==null?'ai':'bank';
     $s['questionGeneration']=(int)($s['questionGeneration']??0)+1;
@@ -180,7 +191,15 @@ function fresh(array $names,bool $three=false): array {
       'settings'=>['target'=>300,'answerSeconds'=>$three?10:5,'stealSeconds'=>$three?10:15,'stealExtra'=>$three,'fast1Seconds'=>20,'fast2Seconds'=>25,'fastTarget'=>200]
     ];
 }
-function multiplier(array $s): int { return isThreeRound($s)?1:[1,1,2,3,3][$s['round']]; }
+function freshKnockout(array $teams): array {
+    $teams=validateTeamNames($teams);
+    $s=fresh(array_slice($teams,0,2),true);
+    $s['mode']='knockout';$s['teams']=$teams;$s['participants']=[0,1];
+    $s['matchResults']=[];$s['champion']=null;
+    $s['rounds']=array_slice($s['rounds'],0,matchCount($s));
+    return $s;
+}
+function multiplier(array $s): int { return isPointsMode($s)?1:[1,1,2,3,3][$s['round']]; }
 function question(array $s): array { return $s['rounds'][$s['round']]; }
 function alarm(array &$s,int $seconds): void { $s['deadline']=nowms()+1000*$seconds; }
 function regularTimerAvailable(array $s): bool {
@@ -203,7 +222,16 @@ function timerDue(array $s): bool {
     return ($s['timerVersion']??0)===2&&regularTimerAvailable($s)&&is_int($s['deadline'])&&$s['deadline']<=nowms();
 }
 function startRound(array &$s,int $round): void {
-    if(isThreeRound($s)){
+    if(isKnockout($s)){
+        $count=matchCount($s);
+        insist($round>=0&&$round<$count&&$s['champion']===null,'Tournament is finished.');
+        insist(count($s['matchResults'])===$round,'Finish the preceding match first.');
+        if($round===0)$s['rounds']=validateThreeRoundQuestions($s['rounds'],$count);
+        $s['fastQuestions']=[];
+        $ids=$round===0?[0,1]:($round===1?[2,3]:[$s['matchResults'][0]['winner'],$s['matchResults'][1]['winner']]);
+        $s['participants']=$ids;$s['names']=[$s['teams'][$ids[0]],$s['teams'][$ids[1]]];
+        $s['scores']=[0,0];$s['winner']=null;
+    }elseif(isThreeRound($s)){
         insist($round>=0&&$round<=3,'Only three scoring rounds and a tie-breaker are available.');
         if($round===0){$s['rounds']=validateThreeRoundQuestions($s['rounds']);$s['fastQuestions']=[];}
         if($round===3)insist($s['scores'][0]===$s['scores'][1]&&$s['winner']===null,'Tie-breaker requires equal scores.');
@@ -223,7 +251,13 @@ function reveal(array &$s,int $index): void {
 function complete(array &$s,int $team): void {
     $s['roundWinner']=$team;$s['deadline']=null;
     $s['phase']='round_end';$s['event']='round_win';
-    if(isThreeRound($s)){
+    if(isKnockout($s)){
+        insist($s['bank']>0&&count($s['matchResults'])===$s['round'],'Invalid match result.');
+        $s['scores'][$team]+=$s['bank'];
+        $id=$s['participants'][$team];
+        $s['matchResults'][]=['match'=>$s['round'],'participants'=>$s['participants'],'scores'=>$s['scores'],'winner'=>$id];
+        if($s['round']===matchCount($s)-1){$s['winner']=$team;$s['champion']=$id;}
+    }elseif(isThreeRound($s)){
         if(isSuddenDeath($s)){$s['winner']=$team;return;}
         $s['scores'][$team]+=$s['bank'];
         if($s['round']===2&&$s['scores'][0]!==$s['scores'][1])$s['winner']=$s['scores'][0]>$s['scores'][1]?0:1;
@@ -273,17 +307,23 @@ function hostAction(array &$s,string $action,array $b,array $serverCfg=[],array 
       case 'configure_generate':
       case 'configure_start':
         insist($phase==='setup','Configuration is locked after game start.');
-        $names=$b['names']??null;insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two teams required.');
-        $s['names']=[cleanText($names[0]??null,80),cleanText($names[1]??null,80)];
+        $names=$b['names']??null;
+        if(isKnockout($s)){
+            $s['teams']=validateTeamNames($names,count($s['teams']));
+            $s['names']=array_slice($s['teams'],0,2);
+        }else{
+            insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two teams required.');
+            $s['names']=[cleanText($names[0]??null,80),cleanText($names[1]??null,80)];
+        }
         // The streamlined setup no longer submits question data.
         // Preserve existing questions, including previously customized games.
         // Older clients may still submit question arrays; validate them as before.
         if($action!=='configure_generate'){
-            if(array_key_exists('rounds',$b))$s['rounds']=isThreeRound($s)?validateThreeRoundQuestions($b['rounds']):validateQuestions($b['rounds'],5);
-            if(!isThreeRound($s)&&array_key_exists('fastQuestions',$b))$s['fastQuestions']=validateQuestions($b['fastQuestions'],5,true);
+            if(array_key_exists('rounds',$b))$s['rounds']=isPointsMode($s)?validateThreeRoundQuestions($b['rounds'],isKnockout($s)?matchCount($s):4):validateQuestions($b['rounds'],5);
+            if(!isPointsMode($s)&&array_key_exists('fastQuestions',$b))$s['fastQuestions']=validateQuestions($b['fastQuestions'],5,true);
         }
         $cfg=$b['settings']??[];insist(is_array($cfg),'Invalid settings.');
-        if(isThreeRound($s)){
+        if(isPointsMode($s)){
             $s['settings']['answerSeconds']=intRange($cfg['answerSeconds']??null,3,60,'Answer seconds');
             $s['settings']['stealSeconds']=$s['settings']['answerSeconds'];
             $s['settings']['stealExtra']=true;
@@ -308,7 +348,7 @@ function hostAction(array &$s,string $action,array $b,array $serverCfg=[],array 
         if($phase==='faceoff'){faceAnswer($s,$i);break;}
         if($phase==='steal'){
             insist(!in_array($i,$s['revealed'],true),'Answer already revealed.');
-            if(isThreeRound($s)||$s['settings']['stealExtra']) reveal($s,$i);else $s['revealed'][]=$i;
+            if(isPointsMode($s)||$s['settings']['stealExtra']) reveal($s,$i);else $s['revealed'][]=$i;
             complete($s,1-$s['playing']);break;
         }
         insist($phase==='play','Answers not accepted now.');
@@ -348,7 +388,10 @@ function hostAction(array &$s,string $action,array $b,array $serverCfg=[],array 
         $s['reviewRevealed']=$review;$s['event']='review_reveal';break;
       case 'next':
         insist($phase==='round_end','Finish the current round first.');
-        if(isThreeRound($s)){
+        if(isKnockout($s)){
+            insist($s['champion']===null&&$s['round']<matchCount($s)-1,'The tournament is finished.');
+            startRound($s,$s['round']+1);
+        }elseif(isThreeRound($s)){
             insist($s['winner']===null&&$s['round']<3,'The game is finished.');
             startRound($s,$s['round']+1);
         }elseif($s['winner']!==null){$s['phase']='fast_ready1';$s['deadline']=null;$s['event']='winner';}
@@ -411,7 +454,8 @@ function publicView(array $s,bool $host): array {
     $q=question($s);$review=$s['reviewRevealed']??[];
     // Explicit allowlist: never expose private question banks, undo snapshots or old tokens.
     $out=array_intersect_key($s,array_flip(['names','scores','phase','round','playing','control','faceTurn','strikes','bank','roundWinner','winner','deadline','revision','event','strikePopup','fastVisible']));
-    $out['mode']=isThreeRound($s)?'three_round':'legacy';
+    $out['mode']=isKnockout($s)?'knockout':(isThreeRound($s)?'three_round':'legacy');
+    if(isKnockout($s))foreach(['teams','participants','matchResults','champion'] as $field)$out[$field]=$s[$field];
     $out['strikePopup']=$s['strikePopup']??null;
     $out['settings']=['fastTarget'=>$s['settings']['fastTarget']];
     if($host)$out['settings']=$s['settings'];
@@ -484,8 +528,7 @@ try {
         // A public audience code never grants rights to an existing game.
         if($action==='create'){
             $names=$b['names']??['Team A','Team B'];
-            insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two team names required.');
-            $s=fresh([cleanText($names[0]??null,80),cleanText($names[1]??null,80)],true);
+            $s=freshKnockout(validateTeamNames($names));
             ensureQuestionHistory($pdo);
             replaceQuestionSet($s,$cfg,usedQuestionKeys($pdo));
 
