@@ -152,7 +152,7 @@ function phaseText(s){
         case 'choose':return n(s.control)+' wins the face-off · Play or Pass?';
         case 'play':return n(s.playing)+' is playing';
         case 'steal':return n(1-s.playing)+' has one chance to steal!';
-        case 'round_end':return s.mode==='knockout'?(s.champion!==null?n(s.roundWinner)+(s.teams.length===4?' is the champion!':' wins the match!'):n(s.roundWinner)+' advances to the final'):s.mode==='three_round'?(s.winner!==null?n(s.winner)+' wins the game!':s.round===2?'Scores tied · Sudden death next':n(s.roundWinner)+' wins the round'):n(s.roundWinner)+' wins the round';
+        case 'round_end':return s.mode==='knockout'?(s.champion!==null?n(s.roundWinner)+(s.teams.length>2?' is the champion!':' wins the match!'):n(s.roundWinner)+' advances to '+advanceLabel(s).toLowerCase()):s.mode==='three_round'?(s.winner!==null?n(s.winner)+' wins the game!':s.round===2?'Scores tied · Sudden death next':n(s.roundWinner)+' wins the round'):n(s.roundWinner)+' wins the round';
         case 'fast_ready1':return n(s.winner)+' wins the main game · Fast Money';
         case 'fast1':return 'Fast Money · Player 1';
         case 'fast_ready2':return 'Player 1 finished · Bring in Player 2';
@@ -166,7 +166,15 @@ function score(s){
     const active=(s.mode==='three_round'||s.mode==='knockout')&&s.winner!==null?s.winner:s.phase==='faceoff'?s.faceTurn:s.phase==='choose'?s.control:s.phase==='steal'?1-s.playing:s.phase==='play'?s.playing:s.roundWinner;
     return '<div class="scoreboard show-scores">'+[0,1].map((i)=>'<div class="score team'+i+(active===i?' active':'')+'" data-score-team="'+i+'"><div class="team-heading"><span class="team-letter">'+(i===0?'A':'B')+'</span><span class="team-name">'+esc(s.names[i])+'</span>'+(active===i?'<span class="team-indicator" aria-label="Active team"></span>':'')+'</div><div class="number">'+s.scores[i]+'</div><small>'+(s.mode==='knockout'?'MATCH POINTS':'TOTAL POINTS')+'</small></div>').join('<div class="bank"><small>'+(s.mode==='three_round'&&s.round===3?'TIE-BREAK':'ROUND BANK')+'</small><div class="number">'+(s.mode==='three_round'&&s.round===3?'—':s.bank)+'</div><small class="multiplier-badge">'+(s.mode==='knockout'?roundLabel(s):s.mode==='three_round'?(s.round===3?'TOP ANSWER':'ROUND '+(s.round+1)+'/3'):'×'+s.multiplier)+'</small></div>')+'</div>';
 }
-function roundLabel(s){return s.mode==='knockout'?(s.teams.length===2?'SINGLE MATCH':s.round===2?'CHAMPIONSHIP':'SEMIFINAL '+(s.round+1)):s.mode==='three_round'?(s.round===3?'SUDDEN DEATH · TOP ANSWER':'ROUND '+(s.round+1)+' OF 3 · ×1'):s.round===4?'SUDDEN DEATH':'ROUND '+(s.round+1)+' · '+['SINGLE','SINGLE','DOUBLE','TRIPLE'][s.round];}
+function matchLabel(s,index=s.round){
+    if(s.bracket?.matches?.[index])return s.bracket.matches[index].label;
+    return s.teams.length===2?'SINGLE MATCH':index===2?'CHAMPIONSHIP':'SEMIFINAL '+(index+1);
+}
+function advanceLabel(s){
+    const target=s.bracket?.matches?.find(m=>m.sources.some(src=>src.winner===s.round));
+    return target?(target.stage==='CHAMPIONSHIP'?'FINAL':target.stage):'FINAL';
+}
+function roundLabel(s){return s.mode==='knockout'?matchLabel(s):s.mode==='three_round'?(s.round===3?'SUDDEN DEATH · TOP ANSWER':'ROUND '+(s.round+1)+' OF 3 · ×1'):s.round===4?'SUDDEN DEATH':'ROUND '+(s.round+1)+' · '+['SINGLE','SINGLE','DOUBLE','TRIPLE'][s.round];}
 function answerBoard(s,host=false){
     const visible=host||s.phase!=='setup';
     const answers=s.answers.map((a,i)=>{
@@ -210,12 +218,12 @@ function setup(s){
     const source=s.questionSource==='ai'?'Live AI':s.questionSource==='bank'?'Random question bank':'Saved question set';
     const knockout=s.mode==='knockout',three=s.mode==='three_round',pointsMode=three||knockout;
     const teams=knockout?s.teams:s.names;
-    const ready=knockout?(teams.length===4?'3 matches · 1 question per match':'1 match · 1 question'):three?'3 scoring questions · 1 tie-breaker (only if tied)':(Array.isArray(s.rounds)?s.rounds.length:5)+' regular / sudden-death questions · '+(Array.isArray(s.fastQuestions)?s.fastQuestions.length:5)+' Fast Money questions';
+    const ready=knockout?(teams.length-1)+' '+(teams.length===2?'match · 1 question':'matches · 1 question per match'):three?'3 scoring questions · 1 tie-breaker (only if tied)':(Array.isArray(s.rounds)?s.rounds.length:5)+' regular / sudden-death questions · '+(Array.isArray(s.fastQuestions)?s.fastQuestions.length:5)+' Fast Money questions';
     const regular=Array.isArray(s.rounds)?s.rounds:[],fast=Array.isArray(s.fastQuestions)?s.fastQuestions:[];
     const previewGroup=(items,title,roundLabel)=>'<section class="preview-group"><h4>'+esc(title)+'</h4>'+items.map((q,i)=>'<article class="preview-question"><div class="preview-round">'+esc(roundLabel(i))+'</div><p class="preview-prompt">'+esc(q.question)+'</p><div class="preview-answer-heading"><span>Answer</span><span>Points</span></div><ol class="preview-answers">'+(Array.isArray(q.answers)?q.answers:[]).map(a=>'<li><span>'+esc(a.text)+'</span><strong>'+esc(a.points)+'</strong></li>').join('')+'</ol></article>').join('')+'</section>';
-    const preview='<details id="question-preview" class="question-preview" open><summary>View Questions &amp; Answers <span class="preview-count">'+(regular.length+fast.length)+'</span></summary><div class="question-preview-content"><p class="host-tips preview-private">Private host preview · These answers and points are not shown on the audience display.</p>'+((regular.length||fast.length)?previewGroup(regular,knockout?'Match questions':'Regular rounds',i=>knockout?(teams.length===2?'Single Match':i===2?'Championship':'Semifinal '+(i+1)):i===(three?3:4)?'Sudden Death':'Round '+(i+1))+(pointsMode?'':previewGroup(fast,'Fast Money',i=>'Question '+(i+1))):'<p class="muted">Question preview is unavailable. Reconnect to the server and try again.</p>')+'</div></details>';
+    const preview='<details id="question-preview" class="question-preview" open><summary>View Questions &amp; Answers <span class="preview-count">'+(regular.length+fast.length)+'</span></summary><div class="question-preview-content"><p class="host-tips preview-private">Private host preview · These answers and points are not shown on the audience display.</p>'+((regular.length||fast.length)?previewGroup(regular,knockout?'Match questions':'Regular rounds',i=>knockout?(s.bracket?.matches?.[i]?.label??(teams.length===2?'Single Match':i===2?'Championship':'Semifinal '+(i+1))):i===(three?3:4)?'Sudden Death':'Round '+(i+1))+(pointsMode?'':previewGroup(fast,'Fast Money',i=>'Question '+(i+1))):'<p class="muted">Question preview is unavailable. Reconnect to the server and try again.</p>')+'</div></details>';
     const field=(key,label,min,max)=>'<label>'+label+'<input type="number" min="'+min+'" max="'+max+'" required name="'+key+'" value="'+s.settings[key]+'"></label>';
-    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid">'+teams.map((name,i)=>'<label>Team '+String.fromCharCode(65+i)+'<input required maxlength="80" name="team'+i+'" value="'+esc(name)+'"></label>').join('')+'</div><div class="settings">'+(pointsMode?field('answerSeconds','Seconds per answer (both teams)',3,60):field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400))+'</div>'+(knockout?'<div class="notice"><strong>Single-elimination · One question per match</strong><br>'+(teams.length===4?'A vs B, then C vs D. The two winners advance to the championship. Every match starts at zero.':'Two teams, one question, one winner.')+' Each board has 100 points at ×1. Three strikes allow one steal; a successful steal wins the current bank including its answer points. Same answer time for both teams. No bonus rounds.</div>':three?'<div class="notice"><strong>Three-round points competition</strong><br>All 3 questions are worth up to 100 points each. Both teams face off each round, with equal answer and steal time. Three strikes allow one steal; a successful steal includes its answer points. Highest total after Round 3 wins. Sudden death only for a tie.</div>':'<label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label>')+'<div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p class="host-tips question-build">Question Preview v5 · No-repeat history</p><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set before starting. Save &amp; Start Game marks '+(knockout?(teams.length===4?'all three match questions':'the selected match question'):three?'all four selected questions (including the reserve)':'all ten questions')+' as used across every device until an authorized reset. Previewing or saving configuration alone does not consume questions. AI is used when available; otherwise unused questions come from the random bank.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button> <button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite">Testing only · Reset makes previously used questions available again.</p>'+preview+'</div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
+    return '<section class="card"><div class="eyebrow">01 / Game setup</div><h2>Customize your game</h2><form id="configure"><div class="form-grid">'+teams.map((name,i)=>'<label>Team '+(i<26?String.fromCharCode(65+i):String(i+1))+'<input required maxlength="80" name="team'+i+'" value="'+esc(name)+'"></label>').join('')+'</div><div class="settings">'+(pointsMode?field('answerSeconds','Seconds per answer (both teams)',3,60):field('target','Winning score',100,500)+field('answerSeconds','Answer seconds',3,60)+field('stealSeconds','Steal seconds',5,60)+field('fast1Seconds','Fast Money P1 seconds',10,120)+field('fast2Seconds','Fast Money P2 seconds',10,120)+field('fastTarget','Fast Money target',50,400))+'</div>'+(knockout?'<div class="notice"><strong>Single-elimination · One question per match</strong><br>'+(teams.length>2?'Winners advance through the bracket. '+(s.bracket?.byes?.length?'Randomly drawn BYEs advance without playing. ':'')+'Every match starts at zero.':'Two teams, one question, one winner.')+' Each board has 100 points at ×1. Three strikes allow one steal; a successful steal wins the current bank including its answer points. Same answer time for both teams. No bonus rounds.</div>':three?'<div class="notice"><strong>Three-round points competition</strong><br>All 3 questions are worth up to 100 points each. Both teams face off each round, with equal answer and steal time. Three strikes allow one steal; a successful steal includes its answer points. Highest total after Round 3 wins. Sudden death only for a tie.</div>':'<label class="check"><input type="checkbox" name="stealExtra" '+(s.settings.stealExtra?'checked':'')+'> Include the successful steal answer in the bank</label>')+'<div class="notice question-generator"><div class="eyebrow">02 / Question generator</div><h3>Random questions</h3><p class="host-tips question-build">Question Preview v5 · No-repeat history</p><p><strong>Questions ready</strong> · '+esc(source)+'</p><p class="muted">'+esc(ready)+'</p><p class="host-tips">Generate another complete set before starting. Save &amp; Start Game marks '+(knockout?(teams.length>2?'all '+(teams.length-1)+' match questions':'the selected match question'):three?'all four selected questions (including the reserve)':'all ten questions')+' as used across every device until an authorized reset. Previewing or saving configuration alone does not consume questions. AI is used when available; otherwise unused questions come from the random bank.</p><button type="submit" name="generate" value="1" class="ghost">⟳ Generate Random Questions</button> <button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite">Testing only · Reset makes previously used questions available again.</p>'+preview+'</div><div class="actions"><button type="submit">Save configuration</button><button type="submit" name="start" value="1" class="gold">Save &amp; start game</button></div></form></section>';
 }
 function controls(s){
     let html='';
@@ -231,10 +239,10 @@ function controls(s){
             const remaining=s.answers.filter(a=>!a.shown).length;
             const knockout=s.mode==='knockout',three=s.mode==='three_round';
             const result=three&&s.round===3?'<strong>'+esc(s.names[s.roundWinner])+'</strong> wins the tie-breaker. Final scores stay unchanged.':'<strong>'+esc(s.names[s.roundWinner])+'</strong> earns '+s.bank+' points. Scores are final for this round.';
-            html='<div class="notice">'+result+'</div>'+(knockout?'<div class="notice"><strong>'+(s.champion!==null?(s.teams.length===4?'CHAMPION: ':'MATCH WINNER: '):'ADVANCES TO FINAL: ')+esc(s.names[s.roundWinner])+'</strong><br>Match score: '+s.scores[0]+' – '+s.scores[1]+'</div>':three&&s.winner!==null?'<div class="notice"><strong>GAME WINNER: '+esc(s.names[s.winner])+'</strong><br>Final score: '+s.scores[0]+' – '+s.scores[1]+'</div>':three&&s.round===2?'<div class="notice">Scores are tied. First top answer in sudden death wins.</div>':'')+'<div class="notice review-status"><strong>'+remaining+' unrevealed answer'+(remaining===1?'':'s')+'</strong><br>Click any hidden answer on the private board to reveal it to the audience without awarding points.</div>';
+            html='<div class="notice">'+result+'</div>'+(knockout?'<div class="notice"><strong>'+(s.champion!==null?(s.teams.length>2?'CHAMPION: ':'MATCH WINNER: '):'ADVANCES TO '+advanceLabel(s)+': ')+esc(s.names[s.roundWinner])+'</strong><br>Match score: '+s.scores[0]+' – '+s.scores[1]+'</div>':three&&s.winner!==null?'<div class="notice"><strong>GAME WINNER: '+esc(s.names[s.winner])+'</strong><br>Final score: '+s.scores[0]+' – '+s.scores[1]+'</div>':three&&s.round===2?'<div class="notice">Scores are tied. First top answer in sudden death wins.</div>':'')+'<div class="notice review-status"><strong>'+remaining+' unrevealed answer'+(remaining===1?'':'s')+'</strong><br>Click any hidden answer on the private board to reveal it to the audience without awarding points.</div>';
             if(remaining)html+='<div class="actions">'+button('Reveal all remaining ('+remaining+')','review_all','ghost')+'</div>';
             if((knockout&&s.champion!==null)||(three&&s.winner!==null))html+='<div class="notice">Game complete. Results are saved.</div><a href="index.php">Return to lobby ↗</a>';
-            else html+='<div class="actions">'+button(knockout?(s.round===0?'Start Semifinal 2':'Start Championship'):three?(s.round===2?'Start Sudden Death':'Next round'):(s.winner!==null?'Go to Fast Money':s.round===3?'Start Sudden Death':'Next round'),'next','gold')+'</div>';
+            else html+='<div class="actions">'+button(knockout?'Start '+matchLabel(s,s.round+1).toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()):three?(s.round===2?'Start Sudden Death':'Next round'):(s.winner!==null?'Go to Fast Money':s.round===3?'Start Sudden Death':'Next round'),'next','gold')+'</div>';
             break;}
 
         case 'fast_ready1':case 'fast_ready2':html='<p>'+(s.phase==='fast_ready1'?'Keep Player 2 isolated.':'Bring Player 2 in. Repeated answers are not accepted.')+'</p><div class="actions">'+button('Start Player '+(s.phase==='fast_ready1'?'1':'2'),'fast_start','gold')+'</div>';break;
@@ -252,11 +260,21 @@ function controls(s){
 }
 function isFast(s){return s.phase.startsWith('fast')||s.phase==='complete';}
 function bracketSummary(s){
-    if(s.mode!=='knockout'||s.teams.length!==4)return '';
-    const first=s.matchResults[0],second=s.matchResults[1],final=s.matchResults[2];
+    if(s.mode!=='knockout'||s.teams.length<=2)return '';
     const name=i=>esc(s.teams[i]);
-    const line=(label,ids,result)=>'<div class="bracket-line"><span>'+label+'</span><strong>'+ids.map(i=>i===null?'TBD':name(i)).join(' vs ')+'</strong><small>'+(result?name(result.winner)+' wins · '+result.scores.join(' – '):'Pending')+'</small></div>';
-    return '<details class="card bracket-summary"'+(s.phase==='setup'?' open':'')+'><summary>4-team bracket · '+s.matchResults.length+'/3 finished</summary>'+line('SEMIFINAL 1',[0,1],first)+line('SEMIFINAL 2',[2,3],second)+line('CHAMPIONSHIP',[first?.winner??null,second?.winner??null],final)+(s.champion===null?'':'<div class="bracket-champion">CHAMPION · '+name(s.champion)+'</div>')+'</details>';
+    // Fallback preserves rendering of the previously saved four-team format.
+    const plan=s.bracket?.matches??[
+        {label:'SEMIFINAL 1',sources:[{team:0},{team:1}]},
+        {label:'SEMIFINAL 2',sources:[{team:2},{team:3}]},
+        {label:'CHAMPIONSHIP',sources:[{winner:0},{winner:1}]}
+    ];
+    const resolve=src=>src.team!==undefined?src.team:s.matchResults[src.winner]?.winner??null;
+    const line=(match,i)=>{
+        const result=s.matchResults[i],ids=match.sources.map(resolve);
+        return '<div class="bracket-line'+(s.phase!=='setup'&&s.round===i?' bracket-active':'')+'"><span>'+esc(match.label)+'</span><strong>'+ids.map(id=>id===null?'TBD':name(id)).join(' vs ')+'</strong><small>'+(result?name(result.winner)+' wins · '+result.scores.join(' – '):s.round===i&&s.phase!=='setup'?'In progress':'Pending')+'</small></div>';
+    };
+    const byes=s.bracket?.byes??[];
+    return '<details class="card bracket-summary"'+(s.phase==='setup'?' open':'')+'><summary>'+s.teams.length+'-team bracket · '+s.matchResults.length+'/'+plan.length+' finished</summary><div class="bracket-scroll">'+(byes.length?'<div class="bracket-line bracket-byes"><span>FIRST STAGE BYES · RANDOM DRAW</span><strong>'+byes.map(name).join(', ')+'</strong><small>Advance automatically · no question or points</small></div>':'')+plan.map(line).join('')+(s.champion===null?'':'<div class="bracket-champion">CHAMPION · '+name(s.champion)+'</div>')+'</div></details>';
 }
 function renderHost(s){
     const previewOpen=app.querySelector('#question-preview')?.open??true;
@@ -275,13 +293,13 @@ function renderDisplay(s){
     const knockout=s.mode==='knockout';
     const overall=s.winner!==null;
     const tied=s.mode==='three_round'&&s.round===2&&!overall;
-    const result=s.phase==='round_end'?'<div class="big-message winner-ribbon"><span class="winner-star" aria-hidden="true">★</span><span class="winner-caption">'+(knockout?(s.champion!==null?(s.teams.length===4?'CHAMPION':'MATCH WINNER'):'ADVANCES TO FINAL'):overall?'GAME WINNER':tied?'TIED · SUDDEN DEATH NEXT':'ROUND WINNER')+'</span><strong>'+esc(tied?s.scores[0]+' – '+s.scores[1]:s.names[overall?s.winner:s.roundWinner])+'</strong><span class="winner-points">'+(knockout?s.scores[s.roundWinner]+' PTS':overall&&s.mode==='three_round'?(s.round===3?'WON TIE-BREAK':s.scores[s.winner]+' TOTAL PTS'):tied?'AFTER ROUND 3':'+'+s.bank+' PTS')+'</span><span class="winner-star" aria-hidden="true">★</span></div>':'';
+    const result=s.phase==='round_end'?'<div class="big-message winner-ribbon"><span class="winner-star" aria-hidden="true">★</span><span class="winner-caption">'+(knockout?(s.champion!==null?(s.teams.length>2?'CHAMPION':'MATCH WINNER'):'ADVANCES TO '+advanceLabel(s)):overall?'GAME WINNER':tied?'TIED · SUDDEN DEATH NEXT':'ROUND WINNER')+'</span><strong>'+esc(tied?s.scores[0]+' – '+s.scores[1]:s.names[overall?s.winner:s.roundWinner])+'</strong><span class="winner-points">'+(knockout?s.scores[s.roundWinner]+' PTS':overall&&s.mode==='three_round'?(s.round===3?'WON TIE-BREAK':s.scores[s.winner]+' TOTAL PTS'):tied?'AFTER ROUND 3':'+'+s.bank+' PTS')+'</span><span class="winner-star" aria-hidden="true">★</span></div>':'';
     const roundStatus=!fast&&s.phase!=='setup'?'<div class="audience-round-status"><div class="strikes" aria-label="'+s.strikes+' strikes">'+[0,1,2].map(i=>'<span class="strike '+(i<s.strikes?'on':'')+'">✕</span>').join('')+'</div>'+(s.phase!=='round_end'?'<div class="status-line">'+esc(phaseText(s))+'</div>':'')+'</div>':'';
     app.innerHTML='<div class="display-layout party-stage'+(fast?' party-fast':'')+'"><div class="show-masthead"><h1 class="show-wordmark"><span class="show-rs8">RS8</span> <span>Family</span> <b>Feud</b></h1></div>'+score(s)+(fast?fastBoard(s):answerBoard(s))+roundStatus+result+'</div>';
 }
 function renderLobby(){
     connection(true,'Game lobby');
-    app.innerHTML='<div class="lobby"><section class="hero"><div class="eyebrow">Live event edition</div><h1><span class="hero-rs8">RS8</span> Family <span>Feud</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session, ikonekta ang LED wall, at gamitin ang inyong external buzzers.</p><div class="actions"><span class="tag">2 OR 4 TEAMS</span><span class="tag">EXTERNAL BUZZER</span><span class="tag">1 QUESTION / MATCH</span></div><div id="lobby-soundboard-dock"></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><label>Game format<select name="teamCount" id="team-count"><option value="2">2 teams · Single match</option><option value="4">4 teams · Knockout tournament</option></select></label><div class="form-grid"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><div class="form-grid extra-teams" id="extra-teams" hidden><label>Team C<input name="team2" maxlength="80" value="Team C" required disabled></label><label>Team D<input name="team3" maxlength="80" value="Team D" required disabled></label></div><p class="host-tips" id="match-format-hint">One question. Match winner is final.</p><button type="submit" class="gold">Create game</button></form><details class="history-testing"><summary>Testing tools</summary><p class="host-tips">Reset used questions even when the bank is exhausted. Existing games and scores are kept.</p><button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite"></p></details><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><details><summary class="muted">Recover on another device (optional)</summary><label>Recovery password<input type="password" name="password" autocomplete="current-password"></label></details><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
+    app.innerHTML='<div class="lobby"><section class="hero"><div class="eyebrow">Live event edition</div><h1><span class="hero-rs8">RS8</span> Family <span>Feud</span></h1><p class="muted">Dalawang team. Isang survey. Hulaan ang pinakasikat na sagot! Gumawa ng game session, ikonekta ang LED wall, at gamitin ang inyong external buzzers.</p><div class="actions"><span class="tag">2–32 TEAMS</span><span class="tag">EXTERNAL BUZZER</span><span class="tag">1 QUESTION / MATCH</span></div><div id="lobby-soundboard-dock"></div></section><div class="card"><div class="eyebrow">New session</div><h2>Create a game</h2><form id="create"><label>Number of teams<select name="teamCount" id="team-count"><option value="2">2 teams · Single match</option><option value="4">4 teams · Knockout tournament</option><option value="6">6 teams · Knockout tournament</option><option value="8">8 teams · Knockout tournament</option><option value="custom">Custom number of teams</option></select></label><label id="custom-team-wrap" hidden>Custom team count (2–32)<input type="number" name="customCount" id="custom-team-count" min="2" max="32" step="1" value="10" required disabled></label><div class="form-grid team-entry-grid" id="team-fields"><label>Team A<input name="team0" maxlength="80" value="Team A" required></label><label>Team B<input name="team1" maxlength="80" value="Team B" required></label></div><p class="host-tips" id="match-format-hint">One question. Match winner is final.</p><button type="submit" class="gold">Create game</button></form><details class="history-testing"><summary>Testing tools</summary><p class="host-tips">Reset used questions even when the bank is exhausted. Existing games and scores are kept.</p><button type="button" class="ghost" data-reset-history>Reset Question History</button><p class="host-tips history-reset-status" data-history-reset-status aria-live="polite"></p></details><hr><h2>Resume a game</h2><form id="recover"><label>Game code<input name="gameCode" required maxlength="10" pattern="[A-Fa-f0-9]{10}" placeholder="10-character code"></label><details><summary class="muted">Recover on another device (optional)</summary><label>Recovery password<input type="password" name="password" autocomplete="current-password"></label></details><button type="submit" class="ghost">Recover host session</button></form><hr><h2>Watch a game</h2><form id="watch"><label>Game code<input name="gameCode" maxlength="10" required pattern="[A-Fa-f0-9]{10}"></label><button type="submit" class="ghost">Open audience display</button></form></div></div>';
 }
 let lastTimerDeadline=null,timeoutSoundFor=null,lastPopupId=null,popupTimeout=null;
 function hideStrikePopup(){
@@ -458,13 +476,31 @@ document.addEventListener('click',async e=>{
     if(act==='timer')data.stop=btn.dataset.stop==='1';
     await mutate(act,data);
 });
+function selectedTeamCount(form){
+    const mode=form.get('teamCount');
+    const n=Number(mode==='custom'?form.get('customCount'):mode);
+    if(!Number.isInteger(n)||n<2||n>32)throw Error('Choose 2 to 32 teams.');
+    return n;
+}
+const lobbyTeamDrafts=new Map();
+function updateTeamFields(){
+    const select=$('team-count'),custom=$('custom-team-count'),wrap=$('custom-team-wrap'),grid=$('team-fields'),hint=$('match-format-hint');
+    if(!select||!custom||!wrap||!grid)return;
+    const isCustom=select.value==='custom';wrap.hidden=!isCustom;custom.disabled=!isCustom;
+    for(const input of grid.querySelectorAll('input[name^="team"]'))lobbyTeamDrafts.set(input.name,input.value);
+    let n;
+    try{n=selectedTeamCount(new FormData($('create')));}
+    catch{if(hint)hint.textContent='Enter a whole number from 2 to 32.';return;}
+    grid.innerHTML=Array.from({length:n},(_,i)=>{
+        const key='team'+i,label='Team '+(i<26?String.fromCharCode(65+i):String(i+1));
+        return '<label>'+label+'<input name="'+key+'" maxlength="80" value="'+esc(lobbyTeamDrafts.get(key)??label)+'" required></label>';
+    }).join('');
+    const size=2**Math.ceil(Math.log2(n)),byes=size-n;
+    if(hint)hint.textContent=n===2?'One question. Match winner is final.':(n-1)+' matches · '+(n-1)+' unique questions · '+(byes?byes+' random first-stage BYE'+(byes===1?'':'s'):'No byes · pairs follow the entered order')+'.';
+    syncControls();
+}
 document.addEventListener('change',e=>{
-    if(e.target.id==='team-count'){
-        const four=e.target.value==='4',extra=$('extra-teams');
-        if(extra){extra.hidden=!four;extra.querySelectorAll('input').forEach(input=>input.disabled=!four);}
-        const hint=$('match-format-hint');if(hint)hint.textContent=four?'A vs B · C vs D · winners meet in the final.':'One question. Match winner is final.';
-        return;
-    }
+    if(e.target.id==='team-count'||e.target.id==='custom-team-count'){updateTeamFields();return;}
     const el=e.target.closest('select[data-fast-q]');
     if(el)mutate('fast_pick',{q:Number(el.dataset.fastQ),pick:el.value===''?null:Number(el.value)}).then(ok=>{if(!ok&&state&&!terminalError){renderHost(state);syncControls();}});
 });
@@ -486,8 +522,8 @@ document.addEventListener('submit',async e=>{
             const fd=new FormData(f),settings={};
             for(const k of ['target','answerSeconds','stealSeconds','fast1Seconds','fast2Seconds','fastTarget'])if(fd.has(k))settings[k]=Number(fd.get(k));
             settings.stealExtra=fd.has('stealExtra');
-            data={names:[fd.get('team0'),fd.get('team1')],settings};
-            if(state?.mode==='knockout'&&state.teams.length===4)data.names.push(fd.get('team2'),fd.get('team3'));
+            const count=state?.mode==='knockout'?state.teams.length:2;
+            data={names:Array.from({length:count},(_,i)=>fd.get('team'+i)),settings};
         }catch{toast('Unable to read game settings. Please try again.',true);return;}
         if(generate){
             const btn=e.submitter,original=btn.textContent;
@@ -506,7 +542,10 @@ document.addEventListener('submit',async e=>{
     const fd=new FormData(f);
     busy=true;syncControls();try{
         const body={};
-        if(f.id==='create'){body.names=[fd.get('team0'),fd.get('team1')];if(fd.get('teamCount')==='4')body.names.push(fd.get('team2'),fd.get('team3'));}
+        if(f.id==='create'){
+            const count=selectedTeamCount(fd);
+            body.names=Array.from({length:count},(_,i)=>fd.get('team'+i));
+        }
         else {body.code=String(fd.get('gameCode')).toUpperCase();if(fd.get('password'))body.password=fd.get('password');}
         const result=await api(f.id,body);
         location.href='index.php?'+new URLSearchParams({view:'host',code:result.code});
