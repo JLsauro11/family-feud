@@ -241,4 +241,28 @@ action($g,'configure_generate',['names'=>$g['teams'],'settings'=>['answerSeconds
 ok($g['bracket']===$before&&count(questionSetKeys($g))===5,'regeneration preserves random draw and five match questions');
 $legacy=freshKnockout(['A','B','C','D']);unset($legacy['bracket']);
 ok(knockoutParticipants($legacy,0)===[0,1],'previous four-team format preserved');
+// Reset is a new game run, not a deletion of used-question history.
+$g=freshKnockout(['Alpha','Beta']);action($g,'start');threeSweep($g,0);
+$old=$g;$used=questionSetKeys($g);
+$g['reservedQuestionKeys']=$used;
+$revision=$g['revision'];
+reject(fn()=>hostAction($g,'reset_game',[]),'game reset requires confirmation');
+$exhausted=array_map(fn($q)=>questionKey($q['question']),array_merge($bank['rounds'],$bank['fast']));
+reject(fn()=>hostAction($g,'reset_game',['confirm'=>'RESET_GAME'],[],$exhausted),'exhausted bank blocks reset');
+ok($g['champion']===0&&$g['phase']==='round_end','failed reset preserves completed result');
+hostAction($g,'reset_game',['confirm'=>'RESET_GAME'],[],$used);
+ok($g['phase']==='setup'&&$g['scores']===[0,0]&&$g['champion']===null&&$g['bank']===0&&$g['matchResults']===[],'reset starts a clean setup');
+ok($g['teams']===$old['teams']&&$g['settings']===$old['settings']&&$g['revision']===$revision,'reset preserves teams settings and revision');
+ok($g['runNumber']===2&&count($g['completedRuns'])===1&&$g['completedRuns'][0]['winner']===0&&!isset($g['undo']),'reset archives result and clears undo');
+ok(!array_intersect($used,questionSetKeys($g))&&$g['reservedQuestionKeys']===[],'reset selects new questions and clears same-run retry keys');
+ok(!allowExistingQuestionReservation($g,$used[0]),'same game code cannot reclaim previous-run questions');
+$g['reservedQuestionKeys']=questionSetKeys($g);
+ok(allowExistingQuestionReservation($g,questionSetKeys($g)[0]),'same-run reservation can be retried');
+reject(fn()=>hostAction($g,'reset_game',['confirm'=>'RESET_GAME'],[],$used),'unfinished game cannot reset');
+ok(!isset(publicView($g,false)['completedRuns'])&&publicView($g,true)['runNumber']===2,'archive private and new run visible');
+$g=freshKnockout(['A','B','C','D']);action($g,'start');threeSweep($g,0);
+reject(fn()=>hostAction($g,'reset_game',['confirm'=>'RESET_GAME'],[],questionSetKeys($g)),'semifinal cannot reset before championship');
+action($g,'next');threeSweep($g,1);action($g,'next');threeSweep($g,0);
+$used=questionSetKeys($g);hostAction($g,'reset_game',['confirm'=>'RESET_GAME'],[],$used);
+ok(count(questionSetKeys($g))===3&&!array_intersect($used,questionSetKeys($g))&&count($g['completedRuns'][0]['matchResults'])===3,'full tournament reset archives all matches and uses three new questions');
 echo "All $n engine checks passed.\n";
