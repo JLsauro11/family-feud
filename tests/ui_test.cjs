@@ -264,4 +264,52 @@ test('new game results display overall winner even if the other team won the las
  r.renderDisplay({...tie,round:3,winner:1,roundWinner:1,bank:0});
  assert(app.innerHTML.includes('WON TIE-BREAK'));
 });
+test('lobby offers single match and four-team tournament',()=>{
+ const app={innerHTML:''};
+ const lobby=js.slice(js.indexOf('function renderLobby()'),js.indexOf('let lastTimerDeadline'));
+ new Function('app','connection',lobby+'\nrenderLobby();')(app,()=>{});
+ assert(app.innerHTML.includes('name="teamCount"'));
+ assert(app.innerHTML.includes('4 teams · Knockout tournament'));
+ assert(app.innerHTML.includes('id="extra-teams" hidden'));
+ assert(app.innerHTML.includes('name="team2"'));
+ assert(app.innerHTML.includes('name="team3"'));
+ assert(js.includes("if(fd.get('teamCount')==='4')body.names.push"));
+});
+test('knockout setup reserves only the actual match questions',()=>{
+ const setupSrc=js.slice(js.indexOf('function setup(s)'),js.indexOf('function controls(s)'));
+ const render=new Function('esc',setupSrc+'\nreturn setup;')(esc);
+ const q={question:'Question',answers:[{text:'Answer',points:100}]};
+ for(const size of [2,4]){
+  const teams=['A','B','C','D'].slice(0,size);
+  const h=render({mode:'knockout',names:teams.slice(0,2),teams,rounds:Array(size===4?3:1).fill(q),fastQuestions:[],settings:{answerSeconds:10}});
+  assert.equal(count(h,/class="preview-question"/g),size===4?3:1);
+  assert.equal(h.includes('name="team3"'),size===4);
+  assert.equal(h.includes('Championship'),size===4);
+  assert(!h.includes('Fast Money')&&!h.includes('Sudden Death')&&!h.includes('name="target"'));
+ }
+});
+test('knockout semifinal advances winner and final shows champion',()=>{
+ const src=js.slice(js.indexOf('function button('),js.indexOf('function renderHost(s)'));
+ const display=js.slice(js.indexOf('function renderDisplay(s)'),js.indexOf('function renderLobby()'));
+ const app={innerHTML:''};
+ const r=new Function('esc','app',src+'\n'+display+'\nreturn {renderDisplay,controls,roundLabel,bracketSummary,score};')(esc,app);
+ const result={...s,mode:'knockout',phase:'round_end',round:0,teams:['Alpha','Beta','Gamma','Delta'],names:['Alpha','Beta'],participants:[0,1],champion:null,winner:null,roundWinner:1,scores:[0,60],bank:60,multiplier:1,canUndo:true,matchResults:[{participants:[0,1],winner:1,scores:[0,60]}]};
+ r.renderDisplay(result);
+ assert(app.innerHTML.includes('ADVANCES TO FINAL</span><strong>Beta</strong>'));
+ assert(r.controls(result).includes('Start Semifinal 2'));
+ assert(r.bracketSummary(result).includes('Beta vs TBD'));
+ const sf2={...result,round:1,names:['Gamma','Delta'],participants:[2,3],roundWinner:0,scores:[80,0],bank:80,matchResults:[...result.matchResults,{participants:[2,3],winner:2,scores:[80,0]}]};
+ assert(r.controls(sf2).includes('Start Championship'));
+ assert(r.bracketSummary(sf2).includes('Beta vs Gamma'));
+ const final={...sf2,round:2,names:['Beta','Gamma'],participants:[1,2],champion:1,winner:0,roundWinner:0,scores:[45,0],bank:45,matchResults:[...sf2.matchResults,{participants:[1,2],winner:1,scores:[45,0]}]};
+ r.renderDisplay(final);
+ assert(app.innerHTML.includes('CHAMPION</span><strong>Beta</strong>'));
+ assert(r.bracketSummary(final).includes('CHAMPION · Beta'));
+ assert(!r.controls(final).includes('data-act="next"'));
+ assert(r.score(final).includes('CHAMPIONSHIP'));
+ const single={...final,teams:['A','B'],names:['A','B'],round:0,champion:0,winner:0,roundWinner:0};
+ r.renderDisplay(single);
+ assert(app.innerHTML.includes('MATCH WINNER</span><strong>A</strong>'));
+ assert(!r.controls(single).includes('data-act="next"'));
+});
 console.log('All '+n+' UI checks passed.');
