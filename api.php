@@ -244,6 +244,7 @@ function fresh(array $names,bool $three=false): array {
       'mode'=>$three?'three_round':'legacy','names'=>$names,'scores'=>[0,0],'phase'=>'setup','round'=>0,'playing'=>null,'control'=>null,
       'buzz'=>null,'faceFirst'=>null,'faceTurn'=>null,'faceRank'=>null,'strikes'=>0,'revealed'=>[],'reviewRevealed'=>[],
       'bank'=>0,'roundWinner'=>null,'winner'=>null,'deadline'=>null,'timerVersion'=>2,'strikePopup'=>null,'revision'=>0,'event'=>'none',
+      'runNumber'=>1,'reservedQuestionKeys'=>[],'completedRuns'=>[],
       'rounds'=>$three?array_slice($sample['rounds'],0,4):$sample['rounds'],'fastQuestions'=>$three?[]:$sample['fast'],
       'fastPicks'=>[array_fill(0,5,null),array_fill(0,5,null)],'fastVisible'=>[false,false],
       'settings'=>['target'=>300,'answerSeconds'=>$three?10:5,'stealSeconds'=>$three?10:15,'stealExtra'=>$three,'fast1Seconds'=>20,'fast2Seconds'=>25,'fastTarget'=>200]
@@ -262,6 +263,35 @@ function freshKnockout(array $teams): array {
     $count=matchCount($s);
     $s['rounds']=$count<=4?array_slice($s['rounds'],0,$count):randomizedQuestions([],[],true,$count)['rounds'];
     return $s;
+}
+function gameFinished(array $s): bool {
+    if(isKnockout($s))return $s['phase']==='round_end'&&$s['champion']!==null;
+    if(isThreeRound($s))return $s['phase']==='round_end'&&$s['winner']!==null;
+    return $s['phase']==='complete';
+}
+function resetFinishedGame(array &$s,array $cfg,array $usedQuestions): void {
+    insist(gameFinished($s),'Finish the entire game or tournament before resetting.');
+    $teams=isKnockout($s)?$s['teams']:$s['names'];
+    $previous=[
+        'run'=>(int)($s['runNumber']??1),'teams'=>$teams,'mode'=>$s['mode']??'legacy',
+        'winner'=>isKnockout($s)?$s['champion']:$s['winner'],
+        'finalScores'=>$s['scores'],'matchResults'=>$s['matchResults']??[],
+        'resetAt'=>nowms()
+    ];
+    if(!isPointsMode($s))$previous['fastScores']=[fastScore($s,0),fastScore($s,1)];
+    $next=isKnockout($s)?freshKnockout($teams):fresh($teams,isThreeRound($s));
+    $next['settings']=$s['settings'];
+    $next['runNumber']=$previous['run']+1;
+    $next['completedRuns']=array_merge($s['completedRuns']??[],[$previous]);
+    $next['revision']=$s['revision'];
+    $next['questionGeneration']=(int)($s['questionGeneration']??0);
+    // Never clear history here. Select from the global unused pool.
+    // The old questions are also a preference to avoid after an explicit lobby history reset.
+    replaceQuestionSet($next,$cfg,$usedQuestions,questionSetKeys($s));
+    $next['event']='game_reset';
+    // Assignment happens only after a complete replacement set has been generated.
+    // Failed/exhausted generation leaves the completed state intact.
+    $s=$next;
 }
 function multiplier(array $s): int { return isPointsMode($s)?1:[1,1,2,3,3][$s['round']]; }
 function question(array $s): array { return $s['rounds'][$s['round']]; }
@@ -367,6 +397,10 @@ function fastScore(array $s,int $p): int {
 function hostAction(array &$s,string $action,array $b,array $serverCfg=[],array $usedQuestions=[]): void {
     $phase=$s['phase'];
     switch($action){
+      case 'reset_game':
+        insist(($b['confirm']??null)==='RESET_GAME','Explicit game reset confirmation required.');
+        resetFinishedGame($s,$serverCfg,$usedQuestions);
+        break;
       case 'configure':
       case 'configure_generate':
       case 'configure_start':
@@ -493,7 +527,10 @@ function hostAction(array &$s,string $action,array $b,array $serverCfg=[],array 
 }
 function undoAction(array &$s): void {
     insist(isset($s['undo']),'Nothing to undo.');
-    $revision=$s['revision'];$s=$s['undo'];
+    $revision=$s['revision'];$reserved=$s['reservedQuestionKeys']??null;$s=$s['undo'];
+    // Undoing a start may re-enter setup. Preserve only this run's already
+    // reserved keys so a retry is legal but previous completed runs stay blocked.
+    if($reserved!==null)$s['reservedQuestionKeys']=$reserved;
     normalizeTimer($s);$s['revision']=$revision;
     // Regular turns return to READY; Fast Money keeps its original absolute deadline.
     // Undo must never grant extra time or leave an active bonus round without a timer.
@@ -519,6 +556,7 @@ function publicView(array $s,bool $host): array {
     // Explicit allowlist: never expose private question banks, undo snapshots or old tokens.
     $out=array_intersect_key($s,array_flip(['names','scores','phase','round','playing','control','faceTurn','strikes','bank','roundWinner','winner','deadline','revision','event','strikePopup','fastVisible']));
     $out['mode']=isKnockout($s)?'knockout':(isThreeRound($s)?'three_round':'legacy');
+    $out['runNumber']=(int)($s['runNumber']??1);
     if(isKnockout($s)){
         foreach(['teams','participants','matchResults','champion'] as $field)$out[$field]=$s[$field];
         $out['bracket']=knockoutPlan($s);
@@ -545,7 +583,7 @@ function publicView(array $s,bool $host): array {
     }
     $out['fastScores']=array_map(fn($p)=>($host||$s['fastVisible'][$p])?fastScore($s,$p):0,[0,1]);
     $out['serverNow']=nowms();
-    if($host){$out['rounds']=$s['rounds'];$out['fastQuestions']=$s['fastQuestions'];$out['fastPicks']=$s['fastPicks'];$out['canUndo']=isset($s['undo']);$out['questionSource']=$s['questionSource']??'saved';$out['questionGeneration']=(int)($s['questionGeneration']??0);}
+    if($host){$out['completedRuns']=$s['completedRuns']??[];$out['rounds']=$s['rounds'];$out['fastQuestions']=$s['fastQuestions'];$out['fastPicks']=$s['fastPicks'];$out['canUndo']=isset($s['undo']);$out['questionSource']=$s['questionSource']??'saved';$out['questionGeneration']=(int)($s['questionGeneration']??0);}
     return $out;
 }
 // The CLI-only guard permits real engine regression tests without a web session or database.
@@ -580,6 +618,7 @@ try {
     // The server owner can disable global history resets before the live event.
     if($action==='reset_history'){
         if($method!=='POST')fail('POST required.',405);
+        if($code!=='')fail('Reset Question History is available only from the main lobby.',400);
         if(($b['confirm']??null)!=='RESET')fail('Explicit reset confirmation required.',400);
         if(questionHistoryResetAccess($cfg)!=='allowed'){
             session_write_close();
@@ -664,7 +703,7 @@ try {
     if($action==='buzz')fail('Mobile buzzers are disabled. Use the external buzzer and host controls.',410);
     if(!$host)fail('Host login required.',403);
     // Initialize/backfill outside the game transaction; never run schema DDL under a game lock.
-    if(in_array($action,['configure_generate','configure_start','start'],true))ensureQuestionHistory($pdo);
+    if(in_array($action,['configure_generate','configure_start','start','reset_game'],true))ensureQuestionHistory($pdo);
     $pdo->beginTransaction();
     $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=? FOR UPDATE');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
     if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
@@ -680,8 +719,12 @@ try {
     // All game-changing actions require the authenticated host session.
     insist(($b['revision']??null)===$s['revision'],'Game changed. Refresh and try again.');
     $starting=in_array($action,['configure_start','start'],true);
-    $usedQuestions=$action==='configure_generate'?usedQuestionKeys($pdo):[];
-    if($action==='undo'){
+    $usedQuestions=in_array($action,['configure_generate','reset_game'],true)?usedQuestionKeys($pdo):[];
+    if($action==='reset_game'){
+        // Reset is a new run under the same session code. Never create an undo
+        // snapshot across the run boundary; prior results are archived instead.
+        hostAction($s,$action,$b,$cfg,$usedQuestions);
+    }elseif($action==='undo'){
         undoAction($s);
     }else{
         // Timer controls do not replace the last gameplay undo point.
