@@ -85,7 +85,7 @@ test('host setup shows all generated questions and answers in a compact read-onl
  assert(markup.includes('Question Preview v7'));
  assert(markup.includes('marks all ten questions as used'));
  assert(!markup.includes('data-reset-history'));
- assert(markup.includes('Reset Question History'));
+ assert(markup.includes('return to the main lobby'));
  assert(markup.includes('Sudden Death'));
  assert(markup.includes('Private host preview'));
  assert.equal(count(markup,/class="preview-question"/g),10);
