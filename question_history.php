@@ -24,7 +24,7 @@ function questionSetKeys(array $s): array {
 function questionHistoryMissing(PDOException $e): bool {
     return (int)($e->errorInfo[1]??0)===1146||(string)$e->getCode()==='42S02';
 }
-function insertHistoryKey(PDO $pdo,string $key,string $code,bool $strict): void {
+function insertHistoryKey(PDO $pdo,string $key,string $code,bool $strict,bool $allowSameOwner=true): void {
     $hash=hash('sha256',$key);
     $stmt=$pdo->prepare('INSERT INTO feud_question_history(question_key,question_text,game_code) VALUES (?,?,?)');
     try{$stmt->execute([$hash,$key,$code]);}
@@ -33,7 +33,7 @@ function insertHistoryKey(PDO $pdo,string $key,string $code,bool $strict): void 
         if(!$strict)return; // Historical duplicates keep their first recorded owner.
         $owner=$pdo->prepare('SELECT game_code FROM feud_question_history WHERE question_key=? FOR UPDATE');
         $owner->execute([$hash]);
-        insist($owner->fetchColumn()===$code,'A question in this set was already used in another game. Generate Random Questions and review the new set before starting.');
+        insist($allowSameOwner&&$owner->fetchColumn()===$code,'A question in this set was already used in a previous game. Generate Random Questions and review the new set before starting.');
     }
 }
 function ensureQuestionHistory(PDO $pdo): void {
@@ -107,7 +107,12 @@ function resetQuestionHistory(PDO $pdo): int {
         return $count;
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
-function reserveStartedQuestions(PDO $pdo,string $code,array $s): void {
+function allowExistingQuestionReservation(array $s,string $key): bool {
+    // Old saved games may predate this field. New runs can retry only the keys
+    // reserved in that specific run, not all keys with the shared session code.
+    return !array_key_exists('reservedQuestionKeys',$s)||in_array($key,$s['reservedQuestionKeys'],true);
+}
+function reserveStartedQuestions(PDO $pdo,string $code,array &$s): void {
     if(!$pdo->inTransaction())throw new LogicException('Question history must be saved with the game start.');
     lockQuestionHistory($pdo);
     $keys=questionSetKeys($s);
@@ -115,5 +120,6 @@ function reserveStartedQuestions(PDO $pdo,string $code,array $s): void {
     insist(count($keys)===$expected&&count(array_unique($keys))===$expected,'The selected set must contain '.$expected.' distinct questions. Generate Random Questions before starting.');
     // Consistent insertion order reduces deadlocks on overlapping sets.
     sort($keys,SORT_STRING);
-    foreach($keys as $key)insertHistoryKey($pdo,$key,$code,true);
+    foreach($keys as $key)insertHistoryKey($pdo,$key,$code,true,allowExistingQuestionReservation($s,$key));
+    $s['reservedQuestionKeys']=$keys;
 }
