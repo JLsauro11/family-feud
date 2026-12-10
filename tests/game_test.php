@@ -166,4 +166,48 @@ for($i=0;$i<25;$i++){
 }
 ok(count(array_unique($used))===100,'new mode uses both question pools');
 reject(fn()=>randomizedQuestions($used,[],true),'exhausted new-mode bank refuses duplicates');
+// Knockout: exactly one question per match, no score carry-over or bonus rounds.
+reject(fn()=>freshKnockout(['A','B','C']),'invalid tournament team count rejected');
+reject(fn()=>freshKnockout(['Alpha',' alpha ']),'duplicate team names rejected');
+$g=freshKnockout(['Alpha','Beta']);
+ok(isKnockout($g)&&matchCount($g)===1&&count(questionSetKeys($g))===1,'single match selects one question');
+action($g,'configure_start',['names'=>$g['teams'],'settings'=>['answerSeconds'=>10]]);
+threeSweep($g,1);
+ok($g['champion']===1&&$g['winner']===1&&$g['scores']===[0,100]&&count($g['matchResults'])===1,'single question determines winner');
+reject(fn()=>hostAction($g,'next',[]),'single match cannot advance');
+reject(fn()=>hostAction($g,'fast_start',[]),'knockout cannot start fast money');
+$g=freshKnockout(['Alpha','Beta','Gamma','Delta']);
+ok(matchCount($g)===3&&count(questionSetKeys($g))===3,'four teams select exactly three questions');
+reject(fn()=>hostAction($g,'configure',['names'=>['A','B'],'settings'=>['answerSeconds'=>10]]),'cannot silently change tournament size');
+action($g,'configure_start',['names'=>$g['teams'],'settings'=>['answerSeconds'=>8,'stealSeconds'=>60,'stealExtra'=>false]]);
+ok($g['settings']['stealSeconds']===8&&$g['settings']['stealExtra']&&$g['participants']===[0,1],'equal time and forced steal scoring');
+reject(fn()=>hostAction($g,'next',[]),'cannot skip unfinished semifinal');
+threePlay($g,0);for($i=0;$i<3;$i++)action($g,'wrong');action($g,'answer',['index'=>1]);
+ok($g['matchResults'][0]['winner']===1&&$g['scores']===[0,60]&&$g['champion']===null,'semifinal steal advances correct team');
+action($g,'review_all');ok($g['matchResults'][0]['scores']===[0,60],'review cannot modify semifinal results');
+action($g,'next');
+ok($g['round']===1&&$g['participants']===[2,3]&&$g['names']===['Gamma','Delta']&&$g['scores']===[0,0]&&$g['bank']===0&&$g['revealed']===[]&&$g['strikes']===0,'second semifinal resets board and scores');
+undoAction($g);
+ok($g['round']===0&&$g['phase']==='round_end'&&count($g['matchResults'])===1&&$g['scores']===[0,60],'undo restores previous match and bracket');
+action($g,'next');threeSweep($g,0);
+ok($g['matchResults'][1]['winner']===2&&$g['champion']===null,'second semifinal records global team identity');
+action($g,'next');
+ok($g['round']===2&&$g['participants']===[1,2]&&$g['names']===['Beta','Gamma']&&$g['scores']===[0,0]&&multiplier($g)===1&&!isSuddenDeath($g),'only semifinal winners enter final at zero');
+$public=publicView($g,false);
+ok($public['participants']===[1,2]&&$public['champion']===null&&!isset($public['rounds'])&&$public['question']===null,'public tournament state contains bracket without hidden questions');
+threePlay($g,0);threeEndBank($g);
+ok($g['champion']===1&&$g['winner']===0&&$g['scores']===[40,0]&&count($g['matchResults'])===3,'final winner determined solely by championship question');
+reject(fn()=>hostAction($g,'next',[]),'champion cannot play another match');
+undoAction($g);ok($g['champion']===null&&count($g['matchResults'])===2&&$g['phase']==='steal','undo final result rolls back champion and bracket');
+action($g,'answer',['index'=>1]);ok($g['champion']===2&&$g['winner']===1,'corrected final steal changes champion');
+$used=[];
+for($i=0;$i<33;$i++){
+    $set=randomizedQuestions($used,[],true,3);
+    $keys=array_map(fn($q)=>questionKey($q['question']),$set['rounds']);
+    ok(count($keys)===3&&!array_intersect($used,$keys)&&count(array_unique($keys))===3,'unique tournament set '.($i+1));
+    $used=array_merge($used,$keys);
+}
+reject(fn()=>randomizedQuestions($used,[],true,3),'no tournament duplicates when fewer than three unused questions remain');
+$last=randomizedQuestions($used,[],true,1);
+ok(count($last['rounds'])===1&&!in_array(questionKey($last['rounds'][0]['question']),$used,true),'remaining single question usable in two-team match');
 echo "All $n engine checks passed.\n";
