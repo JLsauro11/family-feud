@@ -499,8 +499,11 @@ function updateTeamFields(){
     if(hint)hint.textContent=n===2?'One question. Match winner is final.':(n-1)+' matches · '+(n-1)+' unique questions · '+(byes?byes+' random first-stage BYE'+(byes===1?'':'s'):'No byes · pairs follow the entered order')+'.';
     syncControls();
 }
+document.addEventListener('input',e=>{
+    if(e.target.id==='custom-team-count')updateTeamFields();
+});
 document.addEventListener('change',e=>{
-    if(e.target.id==='team-count'||e.target.id==='custom-team-count'){updateTeamFields();return;}
+    if(e.target.id==='team-count'){updateTeamFields();return;}
     const el=e.target.closest('select[data-fast-q]');
     if(el)mutate('fast_pick',{q:Number(el.dataset.fastQ),pick:el.value===''?null:Number(el.value)}).then(ok=>{if(!ok&&state&&!terminalError){renderHost(state);syncControls();}});
 });
