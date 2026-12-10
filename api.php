@@ -79,10 +79,66 @@ function questionKey(string $text): string {
 function isThreeRound(array $s): bool {return ($s['mode']??'legacy')==='three_round';}
 function isKnockout(array $s): bool {return ($s['mode']??'legacy')==='knockout';}
 function isPointsMode(array $s): bool {return isThreeRound($s)||isKnockout($s);}
-function matchCount(array $s): int {return count($s['teams']??[])===4?3:1;}
+const MAX_KNOCKOUT_TEAMS=32;
+function matchCount(array $s): int {return count($s['teams'])-1;}
+function knockoutSize(int $count): int {
+    $size=2;while($size<$count)$size*=2;return $size;
+}
+// First-round byes are spread through the bracket using standard seed positions.
+// For non-power-of-two games, the seed order is randomly drawn once on creation.
+function buildKnockoutPlan(int $count,array $draw): array {
+    insist($count>=2&&$count<=MAX_KNOCKOUT_TEAMS,'Choose 2 to 32 teams.');
+    $size=knockoutSize($count);
+    $seeds=[1,2];
+    for($n=4;$n<=$size;$n*=2){
+        $next=[];foreach($seeds as $seed){$next[]=$seed;$next[]=$n+1-$seed;}$seeds=$next;
+    }
+    if($count===$size)$seeds=range(1,$size); // Preserve user-entered pairing order.
+    $nodes=array_map(fn($seed)=>$seed<=$count?['team'=>$draw[$seed-1]]:null,$seeds);
+    $matches=[];$byes=[];
+    for($width=$size;$width>=2;$width=intdiv($width,2)){
+        $stage=$width===2?'CHAMPIONSHIP':($width===4?'SEMIFINAL':($width===8?'QUARTERFINAL':'ROUND OF '.$width));
+        if($count===2)$stage='SINGLE MATCH';
+        $next=[];$number=0;
+        for($i=0;$i<$width;$i+=2){
+            $left=$nodes[$i];$right=$nodes[$i+1];
+            if($left===null||$right===null){
+                $survivor=$left??$right;
+                if($survivor!==null&&$width===$size)$byes[]=$survivor['team'];
+                $next[]=$survivor;continue;
+            }
+            $index=count($matches);++$number;
+            $label=$width===2?$stage:$stage.' '.$number;
+            $matches[]=['index'=>$index,'stage'=>$stage,'label'=>$label,'sources'=>[$left,$right]];
+            $next[]=['winner'=>$index];
+        }
+        $nodes=$next;
+    }
+    insist(count($matches)===$count-1,'Invalid tournament bracket.');
+    return ['matches'=>$matches,'byes'=>$byes];
+}
+function knockoutPlan(array $s): array {
+    // Previously saved two/four-team games did not store a plan. Their original
+    // sequential pairing order can be reconstructed without changing results.
+    return $s['bracket']??buildKnockoutPlan(count($s['teams']),range(0,count($s['teams'])-1));
+}
+function knockoutParticipants(array $s,int $round): array {
+    $match=knockoutPlan($s)['matches'][$round];
+    $ids=[];
+    foreach($match['sources'] as $source){
+        if(isset($source['team']))$ids[]=$source['team'];
+        else{
+            $index=$source['winner'];
+            insist(isset($s['matchResults'][$index]['winner']),'Finish the preceding match first.');
+            $ids[]=$s['matchResults'][$index]['winner'];
+        }
+    }
+    insist(count($ids)===2&&$ids[0]!==$ids[1],'Invalid match participants.');
+    return $ids;
+}
 function isSuddenDeath(array $s): bool {return !isKnockout($s)&&$s['round']===(isThreeRound($s)?3:4);}
 function validateTeamNames(mixed $names,?int $count=null): array {
-    insist(is_array($names)&&array_is_list($names)&&in_array(count($names),[2,4],true)&&($count===null||count($names)===$count),'Two or four team names required.');
+    insist(is_array($names)&&array_is_list($names)&&count($names)>=2&&count($names)<=MAX_KNOCKOUT_TEAMS&&($count===null||count($names)===$count),'Choose 2 to 32 team names.');
     $out=array_map(fn($name)=>cleanText($name,80),$names);
     $keys=array_map(fn($name)=>function_exists('mb_strtolower')?mb_strtolower(trim(preg_replace('/\\s+/u',' ',$name)??$name),'UTF-8'):strtolower(trim(preg_replace('/\\s+/u',' ',$name)??$name)),$out);
     insist(count(array_unique($keys))===count($out),'Team names must be distinct.');
@@ -123,6 +179,8 @@ function randomizedQuestions(array $recent=[],array $avoid=[],bool $three=false,
     return $out;
 }
 function generatedQuestions(array $cfg,array $recent,bool $three=false,int $matches=0): ?array {
+    // Larger brackets use the offline bank to avoid oversized AI responses/timeouts.
+    if($matches>8)return null;
     // Public game creation never incurs API costs unless the server owner opts in.
     $key=$cfg['openai_api_key']??'';
     if(($cfg['ai_questions_enabled']??false)!==true||!is_string($key)||$key===''||!function_exists('curl_init'))return null;
@@ -194,9 +252,15 @@ function fresh(array $names,bool $three=false): array {
 function freshKnockout(array $teams): array {
     $teams=validateTeamNames($teams);
     $s=fresh(array_slice($teams,0,2),true);
-    $s['mode']='knockout';$s['teams']=$teams;$s['participants']=[0,1];
+    $s['mode']='knockout';$s['teams']=$teams;
     $s['matchResults']=[];$s['champion']=null;
-    $s['rounds']=array_slice($s['rounds'],0,matchCount($s));
+    $draw=range(0,count($teams)-1);
+    if(knockoutSize(count($teams))!==count($teams))shuffle($draw);
+    $s['bracket']=buildKnockoutPlan(count($teams),$draw);
+    $s['participants']=knockoutParticipants($s,0);
+    $s['names']=array_map(fn($id)=>$teams[$id],$s['participants']);
+    $count=matchCount($s);
+    $s['rounds']=$count<=4?array_slice($s['rounds'],0,$count):randomizedQuestions([],[],true,$count)['rounds'];
     return $s;
 }
 function multiplier(array $s): int { return isPointsMode($s)?1:[1,1,2,3,3][$s['round']]; }
@@ -228,7 +292,7 @@ function startRound(array &$s,int $round): void {
         insist(count($s['matchResults'])===$round,'Finish the preceding match first.');
         if($round===0)$s['rounds']=validateThreeRoundQuestions($s['rounds'],$count);
         $s['fastQuestions']=[];
-        $ids=$round===0?[0,1]:($round===1?[2,3]:[$s['matchResults'][0]['winner'],$s['matchResults'][1]['winner']]);
+        $ids=knockoutParticipants($s,$round);
         $s['participants']=$ids;$s['names']=[$s['teams'][$ids[0]],$s['teams'][$ids[1]]];
         $s['scores']=[0,0];$s['winner']=null;
     }elseif(isThreeRound($s)){
@@ -310,7 +374,7 @@ function hostAction(array &$s,string $action,array $b,array $serverCfg=[],array 
         $names=$b['names']??null;
         if(isKnockout($s)){
             $s['teams']=validateTeamNames($names,count($s['teams']));
-            $s['names']=array_slice($s['teams'],0,2);
+            $s['names']=array_map(fn($id)=>$s['teams'][$id],$s['participants']);
         }else{
             insist(is_array($names)&&array_is_list($names)&&count($names)===2,'Two teams required.');
             $s['names']=[cleanText($names[0]??null,80),cleanText($names[1]??null,80)];
@@ -455,7 +519,10 @@ function publicView(array $s,bool $host): array {
     // Explicit allowlist: never expose private question banks, undo snapshots or old tokens.
     $out=array_intersect_key($s,array_flip(['names','scores','phase','round','playing','control','faceTurn','strikes','bank','roundWinner','winner','deadline','revision','event','strikePopup','fastVisible']));
     $out['mode']=isKnockout($s)?'knockout':(isThreeRound($s)?'three_round':'legacy');
-    if(isKnockout($s))foreach(['teams','participants','matchResults','champion'] as $field)$out[$field]=$s[$field];
+    if(isKnockout($s)){
+        foreach(['teams','participants','matchResults','champion'] as $field)$out[$field]=$s[$field];
+        $out['bracket']=knockoutPlan($s);
+    }
     $out['strikePopup']=$s['strikePopup']??null;
     $out['settings']=['fastTarget'=>$s['settings']['fastTarget']];
     if($host)$out['settings']=$s['settings'];
