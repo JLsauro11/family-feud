@@ -230,4 +230,38 @@ test('library management requests are distinct from game playback requests',()=>
  assert(sb.includes("if(!lobby)acceptEvent(result.event)"));
  assert(js.includes("window.feudSoundboard?.isBusy?.()"));
 });
+test('new setup shows three scoring questions and one reserve, not Fast Money',()=>{
+ const setupSrc=js.slice(js.indexOf('function setup(s)'),js.indexOf('function controls(s)'));
+ const render=new Function('esc',setupSrc+'\nreturn setup;')(esc);
+ const q={question:'Question',answers:[{text:'Answer',points:100}]};
+ const h=render({mode:'three_round',names:['Alpha','Beta'],rounds:[q,q,q,q],fastQuestions:[],settings:{answerSeconds:10}});
+ assert(h.includes('3 scoring questions'));
+ assert(h.includes('Sudden Death'));
+ assert(h.includes('all four selected questions'));
+ assert(h.includes('value="10"'));
+ assert.equal(count(h,/class="preview-question"/g),4);
+ assert(!h.includes('Fast Money'));
+ assert(!h.includes('name="target"'));
+ assert(!h.includes('name="stealExtra"'));
+});
+test('new game results display overall winner even if the other team won the last round',()=>{
+ const src=js.slice(js.indexOf('function button('),js.indexOf('function renderHost(s)'));
+ const display=js.slice(js.indexOf('function renderDisplay(s)'),js.indexOf('function renderLobby()'));
+ const app={innerHTML:''};
+ const r=new Function('esc','app',src+'\n'+display+'\nreturn {renderDisplay,controls,roundLabel};')(esc,app);
+ const result={...s,mode:'three_round',phase:'round_end',round:2,names:['Alpha','Beta'],winner:0,roundWinner:1,scores:[200,100],bank:100,multiplier:1,canUndo:true};
+ r.renderDisplay(result);
+ assert(app.innerHTML.includes('GAME WINNER</span><strong>Alpha</strong>'));
+ assert(app.innerHTML.includes('200 TOTAL PTS'));
+ assert(r.controls(result).includes('GAME WINNER: Alpha'));
+ assert(!r.controls(result).includes('Go to Fast Money'));
+ assert(!r.controls(result).includes('data-act="next"'));
+ const tie={...result,winner:null,scores:[100,100]};
+ r.renderDisplay(tie);
+ assert(app.innerHTML.includes('TIED · SUDDEN DEATH NEXT'));
+ assert(r.controls(tie).includes('Start Sudden Death'));
+ assert(r.roundLabel({...tie,round:3}).includes('TOP ANSWER'));
+ r.renderDisplay({...tie,round:3,winner:1,roundWinner:1,bank:0});
+ assert(app.innerHTML.includes('WON TIE-BREAK'));
+});
 console.log('All '+n+' UI checks passed.');
