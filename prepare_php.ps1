@@ -6,19 +6,45 @@ if (Test-Path (Join-Path $target 'php.exe')) { exit 0 }
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 $zip = Join-Path $root 'php-download.zip'
 $stage = Join-Path $root 'php-staging'
-# Read the official PHP Windows release listing and choose a current 8.4 x64 NTS build.
+# Official PHP 8.4.28 Windows x64 NTS distribution and published SHA256.
+# The old windows.php.net page now redirects to php.net; use the new download host.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$listing = Invoke-WebRequest -UseBasicParsing 'https://windows.php.net/download/'
-$matches = [regex]::Matches($listing.Content, 'php-8\.4\.\d+-nts-Win32-vs17-x64\.zip', 'IgnoreCase')
-$names = @($matches | ForEach-Object { $_.Value } | Sort-Object -Unique)
-if ($names.Count -eq 0) { throw 'Cannot locate the official PHP 8.4 Windows x64 NTS ZIP. Download manually.' }
-$name = $names | Sort-Object { [version]([regex]::Match($_,'8\.4\.\d+').Value) } -Descending | Select-Object -First 1
-Invoke-WebRequest -UseBasicParsing ("https://windows.php.net/downloads/releases/" + $name) -OutFile $zip
+$name = 'php-8.4.28-nts-Win32-vs17-x64.zip'
+$sha256 = 'c1f9280588b7b6ad7b518969022f0b0175f106fab9d0639ad0e4ce7cd47ac1ed'
+$urls = @(
+    "https://downloads.php.net/~windows/releases/$name",
+    "https://downloads.php.net/~windows/releases/archives/$name"
+)
+$ready = $false
+if (Test-Path $zip) {
+    $ready = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -eq $sha256
+}
+if (-not $ready) {
+    foreach ($url in $urls) {
+        try {
+            Write-Host "Downloading PHP from $url"
+            $ProgressPreference = 'SilentlyContinue'
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $sha256) {
+                throw 'Downloaded file failed the official SHA256 verification.'
+            }
+            $ready = $true
+            break
+        } catch {
+            Write-Warning $_.Exception.Message
+            if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
+        }
+    }
+}
+if (-not $ready) {
+    throw 'PHP download failed. Open https://www.php.net/downloads.php?os=windows&osvariant=windows-downloads&version=8.4 and download VS17 x64 Non Thread Safe ZIP, then extract into runtime/php.'
+}
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 Expand-Archive -LiteralPath $zip -DestinationPath $stage
 $php = Join-Path $stage 'php.exe'
-& $php -n -d "extension_dir=$stage\ext" -d extension=pdo_sqlite -d extension=fileinfo -r "exit(PHP_VERSION_ID >= 80100 && extension_loaded('pdo_sqlite') && extension_loaded('fileinfo') ? 0 : 1);"
+& $php -n -d "extension_dir=$stage\ext" -d extension=pdo_sqlite -d extension=fileinfo (Join-Path $PSScriptRoot 'runtime_check.php')
 if ($LASTEXITCODE -ne 0) { throw 'PHP or its extensions failed to load. Install the Microsoft Visual C++ 2015-2022 x64 Redistributable if required.' }
 if (Test-Path $target) { throw 'runtime/php already exists; move the incomplete directory aside and retry.' }
 Move-Item -LiteralPath $stage -Destination $target
 Remove-Item -LiteralPath $zip
+Write-Host 'Portable PHP is ready. No internet is needed during the game.'
