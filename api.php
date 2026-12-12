@@ -172,50 +172,15 @@ function randomizedQuestions(array $recent=[],array $avoid=[],bool $three=false,
             if(isset($used[$key]))continue;
             $used[$key]=true;$selected[]=$q;if(count($selected)===$count)break;
         }
-        insist(count($selected)===$count,'Not enough unused questions to build a complete game. Add new questions to the bank or enable live AI and try again. Used questions will not be recycled.');
+        insist(count($selected)===$count,'Not enough unused questions to build a complete game. Add new questions to the local bank or reset question history only when intentionally starting over. Used questions will not be recycled.');
         $out[$type]=$three?validateThreeRoundQuestions($selected,$count):validateQuestions($selected,5,$type==='fast');
     }
     if($three)$out['fast']=[];
     return $out;
 }
 function generatedQuestions(array $cfg,array $recent,bool $three=false,int $matches=0): ?array {
-    // Larger brackets use the offline bank to avoid oversized AI responses/timeouts.
-    if($matches>8)return null;
-    // Public game creation never incurs API costs unless the server owner opts in.
-    $key=$cfg['openai_api_key']??'';
-    if(($cfg['ai_questions_enabled']??false)!==true||!is_string($key)||$key===''||!function_exists('curl_init'))return null;
-    // Global per-server cooldown prevents rapid public requests from spending API credits.
-    $lock=@fopen(sys_get_temp_dir().'/feud-ai-'.hash('sha256',__DIR__).'.lock','c+');
-    if(!$lock)return null;
-    try {
-        if(!flock($lock,LOCK_EX|LOCK_NB))return null;
-        rewind($lock);$last=(int)stream_get_contents($lock);
-        $cooldown=max(60,(int)($cfg['ai_cooldown_seconds']??300));
-        if(time()-$last<$cooldown)return null;
-        ftruncate($lock,0);rewind($lock);fwrite($lock,(string)time());fflush($lock);
-        $prompt='Create a family-friendly Filipino Family Feud game with exactly five regular survey-style questions (the fifth is sudden death) and five distinct Fast Money questions. All questions and answers in natural Tagalog or common Filipino English. Mix daily life, food, work, family, travel and occasional motorcycle topics. Avoid controversial, personal, or adult topics. Give 4–6 distinct plausible answers per question with positive integer illustrative popularity points summing to exactly 100; no tie for top answer. These are fictional estimates, not actual survey results. Return only a JSON object {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[...]}. Avoid these normalized recent question texts: '.json_encode(array_slice($recent,0,100),JSON_UNESCAPED_UNICODE);
-        if($three)$prompt='Create exactly four distinct, family-friendly Filipino Family Feud survey questions, three scoring rounds and one sudden-death reserve. Natural Tagalog or Filipino English. For every question give 3–8 distinct plausible answers with positive integer illustrative points summing to exactly 100 and a unique highest-ranked answer. No personal, controversial or adult topics. These are fictional estimates, not survey data. Return JSON only: {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[]}. Avoid these question texts: '.json_encode(array_slice($recent,0,100),JSON_UNESCAPED_UNICODE);
-        if($matches>0)$prompt='Create exactly '.$matches.' distinct family-friendly Filipino Family Feud survey questions for separate single-question knockout matches. Each question needs 4–6 plausible distinct answers, positive integer illustrative popularity points summing to exactly 100 and a unique highest-ranked answer. Use natural Tagalog or Filipino English, comparable difficulty, no sensitive topics. These are fictional estimates, not survey results. Return JSON only: {"rounds":[{"question":"...","answers":[{"text":"...","points":40}]}],"fast":[]}. Avoid these normalized question texts: '.json_encode(array_slice($recent,0,100),JSON_UNESCAPED_UNICODE);
-        $body=['model'=>(string)($cfg['openai_model']??'gpt-4o-mini'),'messages'=>[['role'=>'system','content'=>'Return valid JSON only. Create safe Filipino survey game questions.'],['role'=>'user','content'=>$prompt]],'response_format'=>['type'=>'json_object'],'max_completion_tokens'=>3000];
-        $ch=curl_init('https://api.openai.com/v1/chat/completions');
-        if(!$ch)return null;
-        try {
-            curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>8,CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$key],CURLOPT_POSTFIELDS=>json_encode($body,JSON_THROW_ON_ERROR)]);
-            $raw=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
-        }finally{curl_close($ch);}
-        if(!is_string($raw)||$status!==200)return null;
-        $res=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
-        $data=json_decode($res['choices'][0]['message']['content']??'',true,64,JSON_THROW_ON_ERROR);
-        $out=$three?['rounds'=>validateThreeRoundQuestions($data['rounds']??null,$matches>0?$matches:4),'fast'=>[]]:['rounds'=>validateQuestions($data['rounds']??null,5),'fast'=>validateQuestions($data['fast']??null,5,true)];
-        $seen=array_fill_keys($recent,true);
-        foreach(array_merge($out['rounds'],$out['fast']) as $q){
-            $id=questionKey($q['question']);if(isset($seen[$id])||$id==='')return null;$seen[$id]=true;
-            $points=array_column($q['answers'],'points');
-            if(array_sum($points)!==100||$points[0]<=$points[1])return null;
-        }
-        return $out;
-    }catch(Throwable $e){return null;}
-    finally{flock($lock,LOCK_UN);fclose($lock);}
+    // Standalone event build: never contact an external service.
+    return null;
 }
 function replaceQuestionSet(array &$s,array $cfg,array $recent=[],array $avoid=[]): void {
     $three=isPointsMode($s);$matches=isKnockout($s)?matchCount($s):0;
@@ -598,11 +563,12 @@ ini_set('session.use_only_cookies','1');
 session_set_cookie_params(['httponly'=>true,'secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off','samesite'=>'Strict','path'=>'/']);
 if(!session_start())fail('Unable to open server session. Check PHP session configuration.',503);
 try {
-    $configFile=__DIR__.'/config.local.php';
+    $configFile=__DIR__.'/offline_config.php';
     if(!is_file($configFile)) fail('Server setup required. See README.md.',503);
     $cfg=require $configFile;
     if(!is_array($cfg)||!is_string($cfg['dsn']??null)||!is_string($cfg['user']??null)||!is_string($cfg['password']??null)) fail('Configure the database connection.',503);
-    $pdo=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
+    require_once __DIR__.'/offline_database.php';
+    $pdo=offlineDatabase($cfg);
     $method=$_SERVER['REQUEST_METHOD'];$b=[];
     if($method==='POST'){
         if(!str_starts_with(strtolower($_SERVER['CONTENT_TYPE']??''),'application/json'))fail('JSON required.',415);
@@ -640,26 +606,13 @@ try {
 
             $code=strtoupper(bin2hex(random_bytes(5)));
             $payload=json_encode($s,JSON_THROW_ON_ERROR);
-            try {
-                $stmt=$pdo->prepare('INSERT INTO feud_games(code,state) VALUES (?,?)');
-                $stmt->execute([$code,$payload]);
-            } catch(PDOException $e) {
-                // Initialize the schema only if the table does not already exist.
-                // Never overwrite existing data.
-                if((int)($e->errorInfo[1]??0)!==1146 && (string)$e->getCode()!=='42S02') throw $e;
-                $pdo->exec("CREATE TABLE IF NOT EXISTS feud_games (
-                    code CHAR(10) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
-                    state LONGTEXT NOT NULL,
-                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-                $stmt=$pdo->prepare('INSERT INTO feud_games(code,state) VALUES (?,?)');
-                $stmt->execute([$code,$payload]);
-            }
+            $stmt=$pdo->prepare('INSERT INTO feud_games(code,state) VALUES (?,?)');
+            $stmt->execute([$code,$payload]);
         }else{
             insist(preg_match('/^[A-F0-9]{10}$/D',$code)===1,'Invalid game code.');
             // Existing host sessions resume without a password. Other browsers
             // must prove admin access using the optional configured recovery password.
-            if(empty($_SESSION['host'][$code])){
+            if(empty($_SESSION['host'][$code])&&!in_array($_SERVER['REMOTE_ADDR']??'',['127.0.0.1','::1'],true)){
                 $pass=$b['password']??null;
                 $admin=$cfg['admin_password']??null;
                 if(!is_string($admin)||strlen($admin)<16||$admin==='REPLACE_WITH_A_LONG_RANDOM_PASSWORD'||!is_string($pass)||!hash_equals($admin,$pass)){
@@ -688,7 +641,7 @@ try {
         // Ordinary polling is read-only. Only upgrade or a due deadline requires a row lock.
         if(($s['timerVersion']??0)!==2||timerDue($s)){
             $pdo->beginTransaction();
-            $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=? FOR UPDATE');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
+            $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=?');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
             if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
             $s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
             $legacy=($s['timerVersion']??0)!==2;
@@ -705,7 +658,7 @@ try {
     // Initialize/backfill outside the game transaction; never run schema DDL under a game lock.
     if(in_array($action,['configure_generate','configure_start','start','reset_game'],true))ensureQuestionHistory($pdo);
     $pdo->beginTransaction();
-    $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=? FOR UPDATE');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
+    $stmt=$pdo->prepare('SELECT state FROM feud_games WHERE code=?');$stmt->execute([$code]);$raw=$stmt->fetchColumn();
     if(!$raw){$pdo->rollBack();fail('Game not found.',404);}
     $s=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
     translateLegacySamples($s);
@@ -747,20 +700,10 @@ try {
     $driver=(int)($e->errorInfo[1]??0);
     $sqlstate=(string)($e->errorInfo[0]??$e->getCode());
     error_log('Family Feud database error: SQLSTATE '.$sqlstate.' / driver '.$driver);
-    $message=match($driver){
-        1044 => 'Database access denied (1044). Assign the MySQL user to the correct database in Hostinger.',
-        1045,1698 => 'Database login rejected ('.$driver.'). Check the exact MySQL username and password in config.local.php.',
-        1046,1049 => 'Database not found ('.$driver.'). Check the complete database name in config.local.php.',
-        2002,2003,2005,2006,2013 => 'Database connection unavailable ('.$driver.'). Check the MySQL host and server availability.',
-        1142,1143,1227 => 'Database permission denied ('.$driver.'). Grant SELECT, INSERT, UPDATE and CREATE permissions (DELETE is also required for question history reset), or import database/schema.sql manually.',
-        1146 => 'Game table missing (1146). Import database/schema.sql in phpMyAdmin, then create a game.',
-        1054,1136,1364 => 'Database schema mismatch ('.$driver.'). Check that the game and question history tables match database/schema.sql. Do not delete existing games.',
-        default => $sqlstate==='42S02'?'Game table missing. Import database/schema.sql in phpMyAdmin.':
-            (str_contains(strtolower($e->getMessage()),'could not find driver')?'PDO MySQL driver is missing. Enable pdo_mysql in the PHP configuration.':'Database operation failed (SQLSTATE '.$sqlstate.', code '.$driver.'). Check the Hostinger PHP error log.')
-    };
+    $message='Local SQLite database is unavailable. Check that the data folder is writable and only one local server is running.';
     fail($message,503);
 } catch(Throwable $e){
     if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();
     error_log('Family Feud runtime error: '.get_class($e).' at '.basename($e->getFile()).':'.$e->getLine());
-    fail('PHP runtime error. Check the PHP error log and confirm PHP 8.1+ is enabled.',500);
+    fail('Local PHP runtime error. Check the server window.',500);
 }

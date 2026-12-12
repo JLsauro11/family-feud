@@ -14,29 +14,8 @@ function sbSend(array $value): never {
     echo json_encode($value,JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR);exit;
 }
 function sbNow(): int {return (int)floor(microtime(true)*1000);}
-function sbMissing(PDOException $e): bool {return (int)($e->errorInfo[1]??0)===1146||(string)$e->getCode()==='42S02';}
-function sbSchema(PDO $pdo): void {
-    $pdo->exec("CREATE TABLE IF NOT EXISTS feud_soundboard_libraries (
-        id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY
-    ) ENGINE=InnoDB");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS feud_soundboard_clips (
-        id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
-        library_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-        label VARCHAR(80) NOT NULL, mime VARCHAR(32) NOT NULL,
-        bytes INT UNSIGNED NOT NULL, audio_data MEDIUMBLOB NOT NULL,
-        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        INDEX library_idx(library_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS feud_soundboard_rooms (
-        code CHAR(10) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
-        library_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-        seq BIGINT UNSIGNED NOT NULL DEFAULT 0,
-        command VARCHAR(8) NOT NULL DEFAULT 'stop',
-        clip_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
-        event_at BIGINT UNSIGNED NOT NULL DEFAULT 0,
-        INDEX library_idx(library_id)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-}
+function sbMissing(PDOException $e): bool {return str_contains(strtolower($e->getMessage()),'no such table');}
+function sbSchema(PDO $pdo): void { offlineSchema($pdo); }
 function sbRoom(PDO $pdo,string $code): ?array {
     $q=$pdo->prepare('SELECT * FROM feud_soundboard_rooms WHERE code=?');$q->execute([$code]);
     $r=$q->fetch(PDO::FETCH_ASSOC);return $r===false?null:$r;
@@ -70,7 +49,7 @@ function sbBrowserLibrary(PDO $pdo): string {
     $known=sbKnownBrowserLibrary($pdo);
     if($known!==null){sbRememberLibrary($known);return $known;}
     $library=bin2hex(random_bytes(16));
-    $q=$pdo->prepare('INSERT IGNORE INTO feud_soundboard_libraries(id) VALUES (?)');
+    $q=$pdo->prepare('INSERT OR IGNORE INTO feud_soundboard_libraries(id) VALUES (?)');
     $q->execute([str_repeat('0',32)]);$q->execute([$library]);
     sbRememberLibrary($library);
     return $library;
@@ -81,7 +60,7 @@ function sbHostRoom(PDO $pdo,string $code): array {
     if($room===null){
         // Link a new game to the existing lobby library; no audio is copied.
         $library=sbBrowserLibrary($pdo);
-        $q=$pdo->prepare('INSERT IGNORE INTO feud_soundboard_rooms(code,library_id) VALUES (?,?)');$q->execute([$code,$library]);
+        $q=$pdo->prepare('INSERT OR IGNORE INTO feud_soundboard_rooms(code,library_id) VALUES (?,?)');$q->execute([$code,$library]);
         $room=sbRoom($pdo,$code);
     }
     if(!$room)throw new RuntimeException('Soundboard room could not be opened.');
@@ -104,7 +83,7 @@ function sbResult(PDO $pdo,string $code,string $library,string $csrf): array {
     return ['event'=>sbEvent($code===''?null:sbRoom($pdo,$code)),'clips'=>sbClips($pdo,$library),'csrf'=>$csrf,'maxBytes'=>SB_MAX_BYTES,'maxClips'=>SB_MAX_CLIPS];
 }
 function sbLock(PDO $pdo,string $id): void {
-    $q=$pdo->prepare('SELECT id FROM feud_soundboard_libraries WHERE id=? FOR UPDATE');$q->execute([$id]);
+    $q=$pdo->prepare('SELECT id FROM feud_soundboard_libraries WHERE id=?');$q->execute([$id]);
     if($q->fetchColumn()===false)throw new RuntimeException('Soundboard library unavailable.');
 }
 function sbMime(string $data): ?string {
@@ -160,10 +139,11 @@ try{
         $csrf=$_SESSION['soundboard_csrf'];
         if($method==='POST'&&(!is_string($_POST['csrf']??null)||!hash_equals($csrf,$_POST['csrf'])))sbFail('Refresh the soundboard and try again.',403);
     }
-    $file=__DIR__.'/config.local.php';if(!is_file($file))sbFail('Server setup required.',503);
+    $file=__DIR__.'/offline_config.php';if(!is_file($file))sbFail('Server setup required.',503);
     $cfg=require $file;
     if(($cfg['soundboard_enabled']??true)!==true)sbFail('Soundboard is disabled on this server.',403);
-    $pdo=new PDO($cfg['dsn'],$cfg['user'],$cfg['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false]);
+    require_once __DIR__.'/offline_database.php';
+    $pdo=offlineDatabase($cfg);
     if($lobby){
         $library=sbBrowserLibrary($pdo);$room=null;session_write_close();
     }elseif($host){
@@ -234,4 +214,4 @@ try{
     }
     $pdo->commit();sbSend(sbResult($pdo,$code,$library,$csrf));
 }catch(DomainException $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();sbFail($e->getMessage(),409);}
-catch(Throwable $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();error_log('Soundboard error: '.get_class($e).' at '.basename($e->getFile()).':'.$e->getLine());sbFail('Soundboard unavailable. Check PHP upload limits, fileinfo, and database permissions.',503);}
+catch(Throwable $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();error_log('Soundboard error: '.get_class($e).' at '.basename($e->getFile()).':'.$e->getLine());sbFail('Soundboard unavailable. Check the local server window, upload limits, fileinfo, and data folder permissions.',503);}

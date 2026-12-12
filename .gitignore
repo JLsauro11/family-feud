@@ -1,3 +1,6 @@
 /config.local.php
 /.env
 *.log
+
+/data/
+/runtime/

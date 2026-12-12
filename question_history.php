@@ -4,11 +4,11 @@ declare(strict_types=1);
 // One permanent, shared history. No FK: deleting a game must not free its questions.
 function questionHistoryDDL(): string {
     return "CREATE TABLE IF NOT EXISTS feud_question_history (
-        question_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+        question_key TEXT PRIMARY KEY NOT NULL,
         question_text TEXT NOT NULL,
-        game_code CHAR(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-        used_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+        game_code TEXT NOT NULL,
+        used_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )";
 }
 function questionSetKeys(array $s): array {
     $keys=[];
@@ -22,16 +22,16 @@ function questionSetKeys(array $s): array {
     return $keys;
 }
 function questionHistoryMissing(PDOException $e): bool {
-    return (int)($e->errorInfo[1]??0)===1146||(string)$e->getCode()==='42S02';
+    return str_contains(strtolower($e->getMessage()),'no such table');
 }
 function insertHistoryKey(PDO $pdo,string $key,string $code,bool $strict,bool $allowSameOwner=true): void {
     $hash=hash('sha256',$key);
     $stmt=$pdo->prepare('INSERT INTO feud_question_history(question_key,question_text,game_code) VALUES (?,?,?)');
     try{$stmt->execute([$hash,$key,$code]);}
     catch(PDOException $e){
-        if((int)($e->errorInfo[1]??0)!==1062)throw $e;
+        if((string)$e->getCode()!=='23000')throw $e;
         if(!$strict)return; // Historical duplicates keep their first recorded owner.
-        $owner=$pdo->prepare('SELECT game_code FROM feud_question_history WHERE question_key=? FOR UPDATE');
+        $owner=$pdo->prepare('SELECT game_code FROM feud_question_history WHERE question_key=?');
         $owner->execute([$hash]);
         insist($allowSameOwner&&$owner->fetchColumn()===$code,'A question in this set was already used in a previous game. Generate Random Questions and review the new set before starting.');
     }
@@ -53,7 +53,7 @@ function ensureQuestionHistory(PDO $pdo): void {
         $stmt=$pdo->prepare('INSERT INTO feud_question_history(question_key,question_text,game_code) VALUES (?,?,?)');
         try{$stmt->execute([$marker,'','0000000000']);}
         catch(PDOException $e){
-            if((int)($e->errorInfo[1]??0)!==1062)throw $e;
+            if((string)$e->getCode()!=='23000')throw $e;
             $pdo->commit();return;
         }
         $games=[];
@@ -89,7 +89,7 @@ function questionHistoryResetAccess(array $cfg): string {
 }
 function lockQuestionHistory(PDO $pdo): void {
     if(!$pdo->inTransaction())throw new LogicException('History lock requires a transaction.');
-    $stmt=$pdo->prepare('SELECT question_key FROM feud_question_history WHERE question_key=? FOR UPDATE');
+    $stmt=$pdo->prepare('SELECT question_key FROM feud_question_history WHERE question_key=?');
     $stmt->execute([str_repeat('0',64)]);
     if($stmt->fetchColumn()===false)throw new RuntimeException('Question history migration marker missing.');
 }
