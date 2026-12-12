@@ -13,13 +13,15 @@ npm, or internet connection is required during gameplay.
    and extract so runtime/php/php.exe exists. Microsoft Visual C++ 2015-2022
    x64 runtime may be needed on a fresh PC. Copy this prepared whole folder
    to other compatible Windows PCs for offline use.
-4. Disconnect the internet, double-click START_FAMILY_FEUD.bat, and visit
-   http://127.0.0.1:8099/ in Chrome or Edge.
+4. Disconnect the internet, double-click START_FAMILY_FEUD.bat, and open the local address printed in the launcher (normally
+   http://127.0.0.1:8099/). It automatically selects an available port from
+   8099 to 8199 if the preferred port is occupied. Use that same address in
+   both host and audience windows. Run only one launcher per project folder.
 5. Create a game, choose teams, preview random questions, and start as usual.
    Open Audience Display in a second window, move it to the LED/extended monitor,
    and use the original Fullscreen and Sound controls.
 6. Keep the server window open. Record the 10-character game code.
-   To resume after a restart, open the same address, use Resume a game, and
+   To resume after a restart, open the address printed by the launcher, use Resume a game, and
    enter the code. Localhost recovery does not need a password.
 7. Backup: close the server with Ctrl+C, then copy the entire data folder.
    Local SQLite games, question history and uploaded sound clips are stored in

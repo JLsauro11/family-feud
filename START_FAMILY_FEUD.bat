@@ -21,16 +21,21 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist data mkdir data
-powershell -NoProfile -Command "$p = Get-NetTCPConnection -LocalPort 8099 -State Listen -ErrorAction SilentlyContinue; if ($p) { exit 1 }"
-if errorlevel 1 (
-  echo Port 8099 is already occupied. Close the other server and try again.
+rem Test actual loopback bind instead of relying on Get-NetTCPConnection.
+rem Prefer the old port so previously saved links continue to work when possible.
+set "PORT="
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -NonInteractive -Command "foreach ($p in 8099..8199) { $l=$null; try { $l=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,$p); $l.ExclusiveAddressUse=$true; $l.Start(); Write-Output $p; break } catch {} finally { if ($l) { $l.Stop() } } }"`) do set "PORT=%%P"
+if not defined PORT (
+  echo No available local port was found from 8099 to 8199.
+  echo Check Windows PowerShell or close a server you no longer need.
   pause
   exit /b 1
 )
+set "GAME_URL=http://127.0.0.1:%PORT%/"
 echo.
 echo RS8 FAMILY FEUD - OFFLINE
-echo Open http://127.0.0.1:8099
+echo Open %GAME_URL%
 echo Keep this window open during the game. Press Ctrl+C to stop.
-start "" /b powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 2; Start-Process 'http://127.0.0.1:8099/'"
-"%PHP_EXE%" %PHP_ARGS% -S 127.0.0.1:8099 router.php
+start "" /b powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 2; Start-Process $env:GAME_URL"
+"%PHP_EXE%" %PHP_ARGS% -S 127.0.0.1:%PORT% router.php
 pause
